@@ -157,13 +157,13 @@ async function refreshAuth({ homey, body }) {
  * Handles `GET /dashboards`.
  *
  * Enforces session token authorization and returns a virtual dashboard containing
- * the user-selected home devices.
+ * the user-selected home devices and home flows.
  *
  * @public
  * @async
  * @param {object} args - Request arguments provided by Homey Web API.
  * @param {import('homey').Homey} args.homey - The Homey application instance.
- * @returns {Promise<object>} The virtual dashboard object.
+ * @returns {Promise<object>} The virtual dashboard object keyed by dashboard ID.
  * @throws {Error} If the request is unauthenticated or unauthorized (HTTP 401).
  * @example
  * // GET /api/app/com.dimapp.aaos/dashboards?token=<sessionToken>
@@ -172,40 +172,150 @@ async function getDashboards(args) {
   const { homey } = args;
   await homey.app.requireValidSessionToken(args);
   homey.app.log('[api:getDashboards] Request received');
-  
-  const selectedIds = homey.settings.get('home_devices_ids') || [];
-  
-  // If no devices are selected, return an empty list or a flag indicating fallback is needed.
-  // The Android app will handle the fallback to Favorites.
-  if (selectedIds.length === 0) {
-    homey.app.log('[api:getDashboards] No devices selected in settings, returning empty virtual dashboard.');
+
+  const rawDeviceIds = homey.settings.get('home_devices_ids');
+  const rawFlowIds = homey.settings.get('home_flows_ids');
+  const selectedDeviceIds = Array.isArray(rawDeviceIds) ? rawDeviceIds : [];
+  const selectedFlowIds = Array.isArray(rawFlowIds) ? rawFlowIds : [];
+
+  // If neither devices nor flows are selected, return an empty object so the Android app
+  // can fall back to Favorites or show the empty dashboard state.
+  if (selectedDeviceIds.length === 0 && selectedFlowIds.length === 0) {
+    homey.app.log('[api:getDashboards] No devices or flows selected in settings, returning empty virtual dashboard.');
     return {};
   }
 
-  // Create a "Virtual Dashboard" that mirrors the structure HomeyRepository.kt expects
-  // Key: dashboard ID, Value: Dashboard object
+  // Create a "Virtual Dashboard" mirroring the structure DashboardDto expects.
+  // Older Android clients only read `devices_custom` and safely ignore `flows_custom`.
   const virtualDashboardId = 'virtual-aaos-home';
+  const widgets = [];
+
+  if (selectedDeviceIds.length > 0) {
+    widgets.push({
+      type: 'devices_custom',
+      data: {
+        deviceIds: selectedDeviceIds,
+      },
+    });
+  }
+
+  if (selectedFlowIds.length > 0) {
+    widgets.push({
+      type: 'flows_custom',
+      data: {
+        flowIds: selectedFlowIds,
+      },
+    });
+  }
+
   const dashboard = {
     id: virtualDashboardId,
     columns: [
       {
-        widgets: [
-          {
-            type: 'devices_custom',
-            data: {
-              deviceIds: selectedIds
-            }
-          }
-        ]
-      }
-    ]
+        widgets,
+      },
+    ],
   };
 
   const response = {};
   response[virtualDashboardId] = dashboard;
 
-  homey.app.log(`[api:getDashboards] Returning 1 virtual dashboard with ${selectedIds.length} devices.`);
+  homey.app.log(`[api:getDashboards] Returning 1 virtual dashboard with ${selectedDeviceIds.length} device(s) and ${selectedFlowIds.length} flow(s).`);
   return response;
+}
+
+/**
+ * Handles `GET /flows`.
+ *
+ * Fetches standard Flows, Advanced Flows, and Flow Folders from the local Homey Web API
+ * for the Settings UI. Filters exclusively to manually triggerable, enabled, non-broken flows
+ * matching the Android client criteria, and purges orphaned IDs from `home_flows_ids`.
+ *
+ * @public
+ * @async
+ * @param {object} args - Request arguments provided by the Homey runtime.
+ * @param {import('homey').Homey} args.homey - The Homey application instance.
+ * @returns {Promise<{flows: Array<{id: string, name: string, folder: string|null, folderName: string|null, isAdvanced: boolean}>}>} Triggerable flows list sorted by folder name and flow name.
+ * @throws {Error} If fetching standard flows fails unexpectedly.
+ * @example
+ * // GET /api/app/com.dimapp.aaos/flows
+ */
+async function getFlows({ homey }) {
+  homey.app.log('[api:getFlows] Proxy request received');
+
+  const localUrl = await homey.api.getLocalUrl();
+  const token = await homey.api.getOwnerApiToken();
+  const authHeaders = { Authorization: `Bearer ${token}` };
+
+  const _safeFetchJson = async (url, label) => {
+    try {
+      const res = await fetch(url, { headers: authHeaders });
+      if (!res.ok) {
+        homey.app.log(`[api:getFlows] ${label} endpoint returned HTTP ${res.status}, continuing with empty map.`);
+        return null;
+      }
+      return await res.json();
+    } catch (fetchErr) {
+      homey.app.error(`[api:getFlows] Failed to fetch ${label}:`, fetchErr.message || fetchErr);
+      return null;
+    }
+  };
+
+  const [standardMap, advancedMap, foldersMap] = await Promise.all([
+    _safeFetchJson(`${localUrl}/api/manager/flow/flow`, 'standard flows'),
+    _safeFetchJson(`${localUrl}/api/manager/flow/advancedflow`, 'advanced flows'),
+    _safeFetchJson(`${localUrl}/api/manager/flow/flowfolder`, 'flow folders'),
+  ]);
+
+  if (!standardMap && !advancedMap) {
+    throw new Error('Failed to fetch both standard and advanced flows from local Homey API.');
+  }
+
+  const folders = (foldersMap && typeof foldersMap === 'object') ? foldersMap : {};
+
+  const _mapFlowEntries = (flowMap, isAdvanced) => {
+    if (!flowMap || typeof flowMap !== 'object') return [];
+    const results = [];
+    for (const [key, flow] of Object.entries(flowMap)) {
+      if (!flow || typeof flow !== 'object') continue;
+      if (flow.triggerable !== true || flow.enabled === false || flow.broken === true) continue;
+      const folderId = flow.folder || null;
+      const folderObj = folderId ? folders[folderId] : null;
+      const resolvedFolderName = folderObj && (folderObj.name || folderObj.title)
+        ? String(folderObj.name || folderObj.title)
+        : null;
+      results.push({
+        id: flow.id || key,
+        name: flow.name || flow.title || key,
+        folder: folderId,
+        folderName: resolvedFolderName,
+        isAdvanced,
+      });
+    }
+    return results;
+  };
+
+  const standardFlows = _mapFlowEntries(standardMap, false);
+  const advancedFlows = _mapFlowEntries(advancedMap, true);
+  const allFlows = standardFlows.concat(advancedFlows);
+
+  allFlows.sort((a, b) => {
+    const folderA = (a.folderName || '').toLowerCase();
+    const folderB = (b.folderName || '').toLowerCase();
+    if (folderA !== folderB) return folderA.localeCompare(folderB);
+    return (a.name || '').toLowerCase().localeCompare((b.name || '').toLowerCase());
+  });
+
+  // Clean up deleted or non-triggerable flows from stored settings
+  try {
+    const validIds = allFlows.map((f) => f.id);
+    await homey.app.cleanupDeletedFlows(validIds);
+  } catch (cleanErr) {
+    homey.app.error('[api:getFlows] Failed to run flow cleanup:', cleanErr.message || cleanErr);
+  }
+
+  homey.app.log(`[api:getFlows] Returning ${allFlows.length} triggerable flows (${standardFlows.length} standard, ${advancedFlows.length} advanced).`);
+  return { flows: allFlows };
 }
 
 /**
@@ -659,6 +769,222 @@ function _formatBytes(bytes) {
 }
 
 /**
+ * Priority order used to pick the most meaningful default capability for a custom overview device.
+ * @constant {string[]}
+ */
+const OVERVIEW_CAPABILITY_PRIORITY = [
+  'homealarm_state',
+  'alarm_generic',
+  'alarm_tamper',
+  'alarm_smoke',
+  'alarm_co',
+  'alarm_water',
+  'alarm_contact',
+  'alarm_motion',
+  'locked',
+  'garagedoor_closed',
+  'evcharger_charging_state',
+  'measure_power',
+  'measure_battery',
+  'onoff',
+  'measure_temperature',
+  'measure_humidity',
+];
+
+/** Maximum number of custom devices allowed in the Home Overview configuration. */
+const MAX_OVERVIEW_CUSTOM_DEVICES = 2;
+
+/**
+ * Returns a normalized Home Overview configuration object with safe defaults.
+ *
+ * @private
+ * @param {object|null|undefined} raw - Raw setting object read from `homey.settings`.
+ * @returns {{showIndoorTemp: boolean, showOutdoorTemp: boolean, showLocksStatus: boolean, showLightsStatus: boolean, showPresence: boolean, customDevices: Array<{deviceId: string, capabilityId: string, label: string}>}}
+ * @example
+ * const config = _normalizeOverviewConfig(homey.settings.get('home_overview_config'));
+ */
+function _normalizeOverviewConfig(raw) {
+  const src = (raw && typeof raw === 'object') ? raw : {};
+  const customDevices = Array.isArray(src.customDevices)
+    ? src.customDevices
+        .filter((entry) => entry && typeof entry === 'object' && typeof entry.deviceId === 'string' && entry.deviceId.trim().length > 0 && typeof entry.capabilityId === 'string' && entry.capabilityId.trim().length > 0)
+        .slice(0, MAX_OVERVIEW_CUSTOM_DEVICES)
+        .map((entry) => ({
+          deviceId: entry.deviceId.trim(),
+          capabilityId: entry.capabilityId.trim(),
+          label: typeof entry.label === 'string' ? entry.label.trim().slice(0, 24) : '',
+        }))
+    : [];
+
+  return {
+    showIndoorTemp: src.showIndoorTemp !== false,
+    showOutdoorTemp: src.showOutdoorTemp !== false,
+    showLocksStatus: src.showLocksStatus !== false,
+    showLightsStatus: src.showLightsStatus !== false,
+    showPresence: src.showPresence === true,
+    customDevices,
+  };
+}
+
+/**
+ * Resolves a human-readable capability title across Homey string or localized object formats.
+ *
+ * @private
+ * @param {string|object|null|undefined} title - Raw capability title.
+ * @param {string} fallbackId - Capability identifier used if title is absent.
+ * @returns {string} Readable title.
+ */
+function _resolveCapabilityTitle(title, fallbackId) {
+  if (typeof title === 'string' && title.trim().length > 0) return title.trim();
+  if (title && typeof title === 'object') {
+    if (typeof title.en === 'string' && title.en.trim().length > 0) return title.en.trim();
+    if (typeof title.it === 'string' && title.it.trim().length > 0) return title.it.trim();
+    const first = Object.values(title).find((v) => typeof v === 'string' && v.trim().length > 0);
+    if (first) return first.trim();
+  }
+  return fallbackId;
+}
+
+/**
+ * Handles `GET /overview`.
+ *
+ * Enforces session token authorization and returns the user's Home Overview configuration
+ * for the AAOS client. When `showPresence` is enabled, also reads the enabled household
+ * users locally via the owner API token and includes only the aggregate integer
+ * `presentUsersCount` (no names, emails, or other PII).
+ *
+ * @public
+ * @async
+ * @param {object} args - Request arguments provided by Homey Web API.
+ * @param {import('homey').Homey} args.homey - The Homey application instance.
+ * @returns {Promise<object>} Normalized Home Overview configuration with optional `presentUsersCount`.
+ * @throws {Error} If the request is unauthenticated or unauthorized (HTTP 401).
+ * @example
+ * // GET /api/app/com.dimapp.aaos/overview?token=<sessionToken>
+ */
+async function getOverviewConfig(args) {
+  const { homey } = args;
+  await homey.app.requireValidSessionToken(args);
+  const config = _normalizeOverviewConfig(homey.settings.get('home_overview_config'));
+
+  let presentUsersCount = null;
+  if (config.showPresence) {
+    try {
+      const localUrl = await homey.api.getLocalUrl();
+      const token = await homey.api.getOwnerApiToken();
+      const res = await fetch(`${localUrl}/api/manager/users/user`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const usersMap = await res.json();
+        presentUsersCount = Object.values(usersMap || {}).filter(
+          (u) => u && typeof u === 'object' && u.enabled !== false && u.present === true
+        ).length;
+      } else {
+        homey.app.error(`[api:getOverviewConfig] Failed to fetch users presence. HTTP ${res.status}`);
+      }
+    } catch (err) {
+      homey.app.error('[api:getOverviewConfig] Error fetching users presence:', err.message || err);
+    }
+  }
+
+  homey.app.log(`[api:getOverviewConfig] Returning config (indoor=${config.showIndoorTemp}, outdoor=${config.showOutdoorTemp}, locks=${config.showLocksStatus}, lights=${config.showLightsStatus}, presence=${config.showPresence}, presentCount=${presentUsersCount}, custom=${config.customDevices.length}).`);
+  return {
+    ...config,
+    presentUsersCount,
+  };
+}
+
+/**
+ * Handles `GET /settings/overview`.
+ *
+ * Internal settings endpoint returning the normalized Home Overview configuration and the list
+ * of all non-hidden Homey devices along with their readable capabilities (boolean, number, enum, string)
+ * so the user can pick up to 2 custom devices (e.g. alarm, power meter, wallbox, contact sensor).
+ *
+ * @public
+ * @async
+ * @param {object} args - Request arguments provided by Homey runtime.
+ * @param {import('homey').Homey} args.homey - The Homey application instance.
+ * @returns {Promise<{config: object, devices: Array<object>}>} Overview config and selectable devices.
+ * @example
+ * // GET /api/app/com.dimapp.aaos/settings/overview
+ */
+async function getSettingsOverview({ homey }) {
+  homey.app.log('[api:getSettingsOverview] Settings overview request received');
+
+  let devicesList = [];
+  try {
+    const localUrl = await homey.api.getLocalUrl();
+    const token = await homey.api.getOwnerApiToken();
+    const res = await fetch(`${localUrl}/api/manager/devices/device`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    if (res.ok) {
+      const allDevs = await res.json();
+      try {
+        await homey.app.cleanupDeletedDevices(allDevs);
+      } catch (cleanErr) {
+        homey.app.error('[api:getSettingsOverview] Failed to run device cleanup:', cleanErr.message || cleanErr);
+      }
+
+      for (const dev of Object.values(allDevs || {})) {
+        if (!dev || typeof dev !== 'object' || dev.hidden === true) continue;
+        const capsObj = dev.capabilitiesObj;
+        if (!capsObj || typeof capsObj !== 'object') continue;
+
+        const capabilities = [];
+        for (const [capId, capData] of Object.entries(capsObj)) {
+          if (!capData || typeof capData !== 'object') continue;
+          const capType = typeof capData.type === 'string' ? capData.type.toLowerCase() : '';
+          if (capType !== 'boolean' && capType !== 'number' && capType !== 'enum' && capType !== 'string') {
+            continue;
+          }
+          capabilities.push({
+            id: capId,
+            title: _resolveCapabilityTitle(capData.title, capId),
+            type: capType,
+            units: typeof capData.units === 'string' ? capData.units : '',
+          });
+        }
+
+        if (capabilities.length === 0) continue;
+
+        // Sort capabilities putting prioritized ones first, then alphabetically by title
+        capabilities.sort((a, b) => {
+          const idxA = OVERVIEW_CAPABILITY_PRIORITY.indexOf(a.id);
+          const idxB = OVERVIEW_CAPABILITY_PRIORITY.indexOf(b.id);
+          const rankA = idxA === -1 ? 999 : idxA;
+          const rankB = idxB === -1 ? 999 : idxB;
+          if (rankA !== rankB) return rankA - rankB;
+          return a.title.localeCompare(b.title);
+        });
+
+        devicesList.push({
+          id: dev.id,
+          name: dev.name || dev.id,
+          zone: dev.zone || null,
+          class: dev.virtualClass || dev.class || 'other',
+          defaultCapabilityId: capabilities[0].id,
+          capabilities,
+        });
+      }
+
+      devicesList.sort((a, b) => a.name.localeCompare(b.name));
+    } else {
+      homey.app.error(`[api:getSettingsOverview] Local API fetch failed with status ${res.status}`);
+    }
+  } catch (err) {
+    homey.app.error('[api:getSettingsOverview] Failed to fetch devices:', err.message || err);
+  }
+
+  const config = _normalizeOverviewConfig(homey.settings.get('home_overview_config'));
+  homey.app.log(`[api:getSettingsOverview] Returning ${devicesList.length} selectable devices and ${config.customDevices.length} custom slot(s).`);
+  return { config, devices: devicesList };
+}
+
+/**
  * Handles `GET /log/status`.
  *
  * Returns current logging status and list of stored log files.
@@ -849,12 +1175,15 @@ module.exports = {
   refreshAuth,
   getDashboards,
   getDevices,
+  getFlows,
   getZones,
   getLocation,
   getGeofenceConfig,
   postGeofenceEvent,
   getThermometersConfig,
   getSettingsThermometers,
+  getOverviewConfig,
+  getSettingsOverview,
   getLogStatus,
   getLogDownloadFile,
   deleteLogFile,

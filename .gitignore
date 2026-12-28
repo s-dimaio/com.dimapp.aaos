@@ -1,4 +1,6 @@
 env.json
+.env
+.env.*
 node_modules/
 .homey/
 
@@ -10,6 +12,11 @@ node_modules/
 /.agents
 /img
 /log
+*.log
+bck/
+**/*.bck
+*.code-workspace
+*.ps1
 release.ps1
 AI_PROJECT_HANDBOOK.md
 test_env_flows.js

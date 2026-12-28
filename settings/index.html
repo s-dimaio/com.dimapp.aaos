@@ -379,6 +379,62 @@
       font-weight: 700;
     }
 
+    .counter.warning-active {
+      color: #d97706;
+      font-weight: 600;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .counter.warning-active {
+        color: #ffb340;
+      }
+    }
+
+    /* Segmented Pill Tabs for Home Tab Configuration */
+    .home-config-tabs {
+      display: flex;
+      width: 100%;
+      box-sizing: border-box;
+      border-radius: 10px;
+      background: var(--bg-card-hover);
+      padding: 3px;
+      border: 1px solid var(--border-color);
+      margin-bottom: 12px;
+      gap: 4px;
+    }
+
+    .home-config-tab {
+      flex: 1;
+      text-align: center;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 500;
+      border-radius: 7px;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 0.2s ease, color 0.2s ease;
+      color: var(--text-secondary);
+    }
+
+    .home-config-tab:hover {
+      background: rgba(0, 0, 0, 0.05);
+    }
+
+    .home-config-tab.is-active {
+      background: var(--brand-color);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .home-config-tab:hover {
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .home-config-tab.is-active {
+        color: #1c1c1e;
+      }
+    }
+
     /* Toast Notifications */
     .toast {
       position: fixed;
@@ -510,6 +566,30 @@
       background: #007aff;
       color: white;
       font-weight: 600;
+    }
+
+    .overview-slot-card {
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 14px 16px;
+      background-color: var(--bg-card);
+      margin-bottom: 12px;
+    }
+
+    .overview-slot-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+    }
+
+    .overview-slot-field {
+      margin-bottom: 10px;
+    }
+
+    .overview-slot-field:last-child {
+      margin-bottom: 0;
     }
 
     /* Guide View Styles */
@@ -715,6 +795,25 @@
               <div class="menu-item-arrow">›</div>
             </div>
 
+            <!-- Submenu 2: Home Overview Configuration -->
+            <div id="nav_overview" class="menu-item" role="button" tabindex="0">
+              <div class="menu-item-content">
+                <div class="menu-item-icon">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 10.5 12 3l9 7.5"></path>
+                    <path d="M5 9.5V20h14V9.5"></path>
+                    <line x1="9" y1="15" x2="15" y2="15"></line>
+                  </svg>
+                </div>
+                <div class="menu-item-text">
+                  <span class="menu-item-title" data-i18n="settings.menu.overview_title"></span>
+                  <span class="menu-item-subtitle" data-i18n="settings.menu.overview_desc"></span>
+                </div>
+              </div>
+              <div class="menu-item-arrow">›</div>
+            </div>
+
             <!-- Submenu 2: Geofence Proximity Alerts -->
             <div id="nav_geofence" class="menu-item" role="button" tabindex="0">
               <div class="menu-item-content">
@@ -792,7 +891,7 @@
       </form>
     </div>
 
-    <!-- View 1: Device Selector (Home Tab) -->
+    <!-- View 1: Home Tab Selector (Devices & Flows) -->
     <div id="view-selector" class="view">
       <!-- Top Back Button -->
       <div class="menu-item back-item back-btn" role="button" tabindex="0">
@@ -808,8 +907,20 @@
         </header>
         <p class="subtitle" data-i18n="settings.home_config.subtitle"></p>
 
-        <div class="notice-box info">
-          <span data-i18n="settings.home_config.notice_info"></span>
+        <div id="homeInfoNotice" class="notice-box info">
+          <span id="homeInfoNoticeText" data-i18n="settings.home_config.notice_info"></span>
+        </div>
+
+        <div id="homeWarningNotice" class="notice-box warning" style="display: none;">
+          <span id="homeWarningNoticeText"></span>
+        </div>
+
+        <!-- Segmented Pill Tabs: Devices | Flows -->
+        <div class="home-config-tabs" role="tablist">
+          <div id="tabHomeDevices" class="home-config-tab is-active" role="tab" tabindex="0" aria-selected="true"
+            data-i18n="settings.home_config.tab_devices"></div>
+          <div id="tabHomeFlows" class="home-config-tab" role="tab" tabindex="0" aria-selected="false"
+            data-i18n="settings.home_config.tab_flows"></div>
         </div>
 
         <div class="search-container">
@@ -820,15 +931,113 @@
         </div>
       </div>
 
-      <!-- Scrollable List Area -->
+      <!-- Scrollable List Areas -->
       <div id="deviceList" style="flex: 1; overflow-y: auto; overflow-x: hidden; min-height: 0;">
         <p style="text-align:center; padding:20px; color:#999" data-i18n="settings.home_config.loading"></p>
       </div>
 
+      <div id="flowList" style="flex: 1; overflow-y: auto; overflow-x: hidden; min-height: 0; display: none;">
+        <p style="text-align:center; padding:20px; color:#999" data-i18n="settings.home_config.loading_flows"></p>
+      </div>
+
       <!-- Footer Counter -->
       <div class="footer">
-        <div id="selectionCounter" class="counter">0 / 9</div>
+        <div id="selectionCounter" class="counter"></div>
       </div>
+    </div>
+
+    <!-- View 1b: Home Overview Configuration -->
+    <div id="view-overview" class="view">
+      <!-- Top Back Button -->
+      <div class="menu-item back-item back-btn" role="button" tabindex="0">
+        <div class="menu-item-arrow">‹</div>
+        <div class="menu-item-text">
+          <span class="menu-item-title" data-i18n="settings.common.back"></span>
+        </div>
+      </div>
+
+      <header class="homey-header">
+        <h1 class="homey-title" data-i18n="settings.overview.title"></h1>
+      </header>
+      <p class="subtitle" data-i18n="settings.overview.subtitle"></p>
+
+      <div class="notice-box info">
+        <span data-i18n="settings.overview.notice_info"></span>
+      </div>
+
+      <form class="homey-form" onsubmit="return false;">
+        <fieldset class="homey-form-fieldset">
+          <legend class="homey-form-legend" data-i18n="settings.overview.section_metrics"></legend>
+
+          <div class="barrier-card overview-toggle-card" style="margin-top: 12px;">
+            <div class="barrier-info">
+              <span class="barrier-name" data-i18n="settings.overview.indoor_title"></span>
+              <span class="barrier-desc" data-i18n="settings.overview.indoor_desc"></span>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="ov_indoor_temp" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="barrier-card overview-toggle-card">
+            <div class="barrier-info">
+              <span class="barrier-name" data-i18n="settings.overview.outdoor_title"></span>
+              <span class="barrier-desc" data-i18n="settings.overview.outdoor_desc"></span>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="ov_outdoor_temp" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="barrier-card overview-toggle-card">
+            <div class="barrier-info">
+              <span class="barrier-name" data-i18n="settings.overview.locks_title"></span>
+              <span class="barrier-desc" data-i18n="settings.overview.locks_desc"></span>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="ov_locks_status" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="barrier-card overview-toggle-card">
+            <div class="barrier-info">
+              <span class="barrier-name" data-i18n="settings.overview.lights_title"></span>
+              <span class="barrier-desc" data-i18n="settings.overview.lights_desc"></span>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="ov_lights_status" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="barrier-card overview-toggle-card">
+            <div class="barrier-info">
+              <span class="barrier-name" data-i18n="settings.overview.presence_title"></span>
+              <span class="barrier-desc" data-i18n="settings.overview.presence_desc"></span>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="ov_presence">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="homey-form-fieldset" style="margin-top: 20px;">
+          <legend class="homey-form-legend" data-i18n="settings.overview.section_custom"></legend>
+          <p class="subtitle" style="margin-top: 6px; margin-bottom: 12px;" data-i18n="settings.overview.custom_help"></p>
+          <div id="overviewCustomSlots">
+            <p style="text-align:center; padding:15px; color:#999" data-i18n="settings.overview.loading"></p>
+          </div>
+        </fieldset>
+
+        <div style="margin-top: 20px; display: flex; justify-content: flex-end;">
+          <button id="saveOverviewBtn" type="button" class="homey-button-secondary-shadow"
+            data-i18n="settings.common.save" style="width: 100%;"></button>
+        </div>
+      </form>
     </div>
 
     <!-- View 2: Geofence Barriers Selector -->
@@ -1109,25 +1318,55 @@
     function onHomeyReady(Homey) {
       Homey.ready();
 
-      const MAX_HOME_DEVICES = 9;
+      const HOME_ITEMS_WARNING_THRESHOLD = 12;
       const MAX_GEOFENCE_BARRIERS = 3;
 
       let allDevices = [];
+      let allFlows = [];
       let allZones = {};
       let selectedHomeDeviceIds = [];
+      let selectedHomeFlowIds = [];
       let selectedGeofenceBarrierIds = [];
+      let activeHomeConfigTab = 'devices'; // 'devices' | 'flows'
+      let homeFlowsLoaded = false;
 
       // View containers
       const viewMenu = document.getElementById('view-menu');
       const viewSelector = document.getElementById('view-selector');
+      const viewOverview = document.getElementById('view-overview');
       const viewGeofence = document.getElementById('view-geofence');
       const viewClimate = document.getElementById('view-climate');
       const viewDebug = document.getElementById('view-debug');
       const viewGuide = document.getElementById('view-guide');
-      const views = [viewMenu, viewSelector, viewGeofence, viewClimate, viewDebug, viewGuide];
+      const views = [viewMenu, viewSelector, viewOverview, viewGeofence, viewClimate, viewDebug, viewGuide];
+
+      // Elements for Home Overview Config
+      const ovIndoorChk = document.getElementById('ov_indoor_temp');
+      const ovOutdoorChk = document.getElementById('ov_outdoor_temp');
+      const ovLocksChk = document.getElementById('ov_locks_status');
+      const ovLightsChk = document.getElementById('ov_lights_status');
+      const ovPresenceChk = document.getElementById('ov_presence');
+      const overviewCustomSlots = document.getElementById('overviewCustomSlots');
+      const saveOverviewBtn = document.getElementById('saveOverviewBtn');
+      const MAX_OVERVIEW_CUSTOM_DEVICES = 2;
+      let overviewDevices = [];
+      let overviewConfigState = {
+        showIndoorTemp: true,
+        showOutdoorTemp: true,
+        showLocksStatus: true,
+        showLightsStatus: true,
+        showPresence: false,
+        customDevices: [],
+      };
 
       // Elements for Home Config
       const deviceList = document.getElementById('deviceList');
+      const flowList = document.getElementById('flowList');
+      const tabHomeDevices = document.getElementById('tabHomeDevices');
+      const tabHomeFlows = document.getElementById('tabHomeFlows');
+      const homeInfoNoticeText = document.getElementById('homeInfoNoticeText');
+      const homeWarningNotice = document.getElementById('homeWarningNotice');
+      const homeWarningNoticeText = document.getElementById('homeWarningNoticeText');
       const deviceSearchInput = document.getElementById('deviceSearch');
       const selectionCounterLabel = document.getElementById('selectionCounter');
       const saveBtn = document.getElementById('saveBtn');
@@ -1219,15 +1458,78 @@
         });
       }
 
-      // ── Home Tab Devices Logic ─────────────────────────────────────────────────────
+      /**
+       * Escapes HTML special characters to safely inject dynamic names into templates.
+       *
+       * @private
+       * @param {string} value - Raw text value.
+       * @returns {string} HTML-escaped string.
+       */
+      function _escapeHtml(value) {
+        return String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      // ── Home Tab Devices & Flows Logic ─────────────────────────────────────────────
 
       /**
-       * Loads configuration data for the Home Tab devices.
+       * Switches the active tab inside `#view-selector` between Devices and Flows.
+       *
+       * @private
+       * @param {'devices'|'flows'} tab - Target tab identifier.
+       */
+      function _switchHomeConfigTab(tab) {
+        activeHomeConfigTab = tab === 'flows' ? 'flows' : 'devices';
+
+        const isDevices = activeHomeConfigTab === 'devices';
+        tabHomeDevices.classList.toggle('is-active', isDevices);
+        tabHomeDevices.setAttribute('aria-selected', isDevices ? 'true' : 'false');
+        tabHomeFlows.classList.toggle('is-active', !isDevices);
+        tabHomeFlows.setAttribute('aria-selected', !isDevices ? 'true' : 'false');
+
+        deviceList.style.display = isDevices ? '' : 'none';
+        flowList.style.display = isDevices ? 'none' : '';
+
+        deviceSearchInput.value = '';
+        deviceSearchInput.placeholder = Homey.__(
+          isDevices
+            ? 'settings.home_config.search_placeholder'
+            : 'settings.home_config.search_flows_placeholder'
+        );
+
+        homeInfoNoticeText.textContent = Homey.__(
+          isDevices
+            ? 'settings.home_config.notice_info'
+            : 'settings.home_config.notice_flows_info'
+        );
+
+        if (isDevices) {
+          _renderHomeDeviceList('');
+        } else if (homeFlowsLoaded) {
+          _renderHomeFlowList('');
+        } else {
+          _loadHomeFlows();
+        }
+      }
+
+      /**
+       * Loads configuration data for the Home Tab (devices and flows).
        *
        * @private
        */
       function _loadHomeConfigData() {
-        deviceList.innerHTML = '<p style="text-align:center; padding:20px; color:#999">' + Homey.__('settings.home_config.loading') + '</p>';
+        deviceList.innerHTML = '<p style="text-align:center; padding:20px; color:#999">' + _escapeHtml(Homey.__('settings.home_config.loading')) + '</p>';
+        homeFlowsLoaded = false;
+
+        Homey.get('home_flows_ids', (flowErr, flowVal) => {
+          selectedHomeFlowIds = (!flowErr && Array.isArray(flowVal)) ? flowVal.slice() : [];
+          _updateHomeCounter();
+        });
+
         _fetchBaseData(() => {
           Homey.get('home_devices_ids', (err, val) => {
             const rawIds = Array.isArray(val) ? val : [];
@@ -1236,7 +1538,43 @@
             if (selectedHomeDeviceIds.length !== rawIds.length) {
               Homey.set('home_devices_ids', selectedHomeDeviceIds);
             }
-            _renderHomeDeviceList(deviceSearchInput.value);
+            _renderHomeDeviceList(activeHomeConfigTab === 'devices' ? deviceSearchInput.value : '');
+            _updateHomeCounter();
+          });
+        });
+
+        // Preload flows in background so tab switching is instant and orphaned flow IDs are cleaned
+        _loadHomeFlows();
+      }
+
+      /**
+       * Fetches triggerable flows from `/flows` proxy endpoint and synchronizes `selectedHomeFlowIds`.
+       *
+       * @private
+       */
+      function _loadHomeFlows() {
+        flowList.innerHTML = '<p style="text-align:center; padding:20px; color:#999">' + _escapeHtml(Homey.__('settings.home_config.loading_flows')) + '</p>';
+
+        Homey.api('GET', '/flows', null, (err, res) => {
+          if (err) {
+            console.error('[Settings] Failed to load flows', err);
+            flowList.innerHTML = '<p style="text-align:center; padding:20px; color:#e74c3c">' + _escapeHtml(Homey.__('settings.home_config.load_flows_error')) + '</p>';
+            return;
+          }
+
+          allFlows = (res && Array.isArray(res.flows)) ? res.flows : [];
+          homeFlowsLoaded = true;
+
+          Homey.get('home_flows_ids', (getErr, val) => {
+            const rawIds = (!getErr && Array.isArray(val)) ? val : [];
+            const validFlowIds = new Set(allFlows.map(f => f.id));
+            selectedHomeFlowIds = rawIds.filter(id => validFlowIds.has(id));
+            if (selectedHomeFlowIds.length !== rawIds.length) {
+              Homey.set('home_flows_ids', selectedHomeFlowIds);
+            }
+            if (activeHomeConfigTab === 'flows') {
+              _renderHomeFlowList(deviceSearchInput.value);
+            }
             _updateHomeCounter();
           });
         });
@@ -1302,14 +1640,14 @@
       }
 
       /**
-       * Renders the device list for Home Tab selection.
+       * Renders the device list for Home Tab selection using native toggle switches.
        *
        * @private
        * @param {string} [filter=''] - Search term.
        */
       function _renderHomeDeviceList(filter = '') {
         deviceList.innerHTML = '';
-        const search = filter.toLowerCase();
+        const search = (filter || '').toLowerCase();
 
         const grouped = {};
         allDevices.forEach(d => {
@@ -1338,46 +1676,48 @@
         });
 
         if (sortedGroups.length === 0) {
-          deviceList.innerHTML = '<p style="text-align:center; padding:20px; color:#999">' + Homey.__('settings.home_config.no_devices') + '</p>';
+          deviceList.innerHTML = '<p style="text-align:center; padding:20px; color:#999">' + _escapeHtml(Homey.__('settings.home_config.no_devices')) + '</p>';
           return;
         }
 
         sortedGroups.forEach(group => {
           const zoneDiv = document.createElement('div');
           zoneDiv.className = 'zone-group';
-          zoneDiv.innerHTML = '<div class="zone-title">' + group.name + '</div>';
+          zoneDiv.innerHTML = '<div class="zone-title">' + _escapeHtml(group.name) + '</div>';
 
           // Sort devices inside zone alphabetically by name
           group.devices.sort((a, b) => a.name.localeCompare(b.name));
 
           group.devices.forEach(device => {
-            const item = document.createElement('div');
-            item.className = 'device-item';
+            const card = document.createElement('div');
+            card.className = 'barrier-card';
 
             const isChecked = selectedHomeDeviceIds.indexOf(device.id) !== -1;
 
-            item.innerHTML = `
-              <input type="checkbox" id="chk_${device.id}" ${isChecked ? 'checked' : ''} ${!isChecked && selectedHomeDeviceIds.length >= MAX_HOME_DEVICES ? 'disabled' : ''}>
-              <div class="device-info">
-                <div class="device-name">${device.name}</div>
-                <div class="device-class">${device.class}</div>
+            card.innerHTML = `
+              <div class="barrier-info">
+                <span class="barrier-name">${_escapeHtml(device.name)}</span>
+                <span class="barrier-desc">${_escapeHtml(device.class)}</span>
               </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="chk_${_escapeHtml(device.id)}" ${isChecked ? 'checked' : ''}>
+                <span class="toggle-slider"></span>
+              </label>
             `;
 
-            item.onclick = (e) => {
-              if (e.target.tagName === 'INPUT') return;
-              const chk = document.getElementById('chk_' + device.id);
-              if (!chk.disabled) {
-                chk.checked = !chk.checked;
-                _handleHomeDeviceSelection(device.id, chk.checked);
-              }
+            const inputElem = card.querySelector('input');
+
+            card.onclick = (e) => {
+              if (e.target.closest('.toggle-switch')) return;
+              inputElem.checked = !inputElem.checked;
+              _handleHomeDeviceSelection(device.id, inputElem.checked);
             };
 
-            item.querySelector('input').onchange = (e) => {
+            inputElem.onchange = (e) => {
               _handleHomeDeviceSelection(device.id, e.target.checked);
             };
 
-            zoneDiv.appendChild(item);
+            zoneDiv.appendChild(card);
           });
 
           deviceList.appendChild(zoneDiv);
@@ -1385,7 +1725,97 @@
       }
 
       /**
-       * Handles selection toggle for Home Tab devices.
+       * Renders the flow list grouped by folder for Home Tab selection using native toggle switches.
+       * Flows without a folder are displayed first, sorted alphabetically.
+       *
+       * @private
+       * @param {string} [filter=''] - Search term matching flow name or folder name.
+       */
+      function _renderHomeFlowList(filter = '') {
+        flowList.innerHTML = '';
+        const search = (filter || '').toLowerCase();
+        const noFolderLabel = Homey.__('settings.home_config.flow_no_folder');
+
+        const grouped = {};
+        allFlows.forEach(flow => {
+          const hasFolder = Boolean(flow.folderName && flow.folderName.trim().length > 0);
+          const groupName = hasFolder ? flow.folderName.trim() : noFolderLabel;
+          const groupKey = hasFolder ? ('folder:' + groupName.toLowerCase()) : '__no_folder__';
+
+          if (
+            (flow.name || '').toLowerCase().includes(search) ||
+            groupName.toLowerCase().includes(search)
+          ) {
+            if (!grouped[groupKey]) {
+              grouped[groupKey] = {
+                isNoFolder: !hasFolder,
+                name: groupName,
+                flows: []
+              };
+            }
+            grouped[groupKey].flows.push(flow);
+          }
+        });
+
+        const sortedGroups = Object.values(grouped).sort((a, b) => {
+          if (a.isNoFolder !== b.isNoFolder) return a.isNoFolder ? -1 : 1;
+          return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+        });
+
+        if (sortedGroups.length === 0) {
+          flowList.innerHTML = '<p style="text-align:center; padding:20px; color:#999">' + _escapeHtml(Homey.__('settings.home_config.no_flows')) + '</p>';
+          return;
+        }
+
+        const labelStandard = Homey.__('settings.home_config.flow_type_standard');
+        const labelAdvanced = Homey.__('settings.home_config.flow_type_advanced');
+
+        sortedGroups.forEach(group => {
+          const folderDiv = document.createElement('div');
+          folderDiv.className = 'zone-group';
+          folderDiv.innerHTML = '<div class="zone-title">' + _escapeHtml(group.name) + '</div>';
+
+          group.flows.sort((a, b) => (a.name || '').toLowerCase().localeCompare((b.name || '').toLowerCase()));
+
+          group.flows.forEach(flow => {
+            const card = document.createElement('div');
+            card.className = 'barrier-card';
+
+            const isChecked = selectedHomeFlowIds.indexOf(flow.id) !== -1;
+            const flowTypeLabel = flow.isAdvanced ? labelAdvanced : labelStandard;
+
+            card.innerHTML = `
+              <div class="barrier-info">
+                <span class="barrier-name">${_escapeHtml(flow.name)}</span>
+                <span class="barrier-desc">${_escapeHtml(flowTypeLabel)}</span>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="chk_flow_${_escapeHtml(flow.id)}" ${isChecked ? 'checked' : ''}>
+                <span class="toggle-slider"></span>
+              </label>
+            `;
+
+            const inputElem = card.querySelector('input');
+
+            card.onclick = (e) => {
+              if (e.target.closest('.toggle-switch')) return;
+              inputElem.checked = !inputElem.checked;
+              _handleHomeFlowSelection(flow.id, inputElem.checked);
+            };
+
+            inputElem.onchange = (e) => {
+              _handleHomeFlowSelection(flow.id, e.target.checked);
+            };
+
+            folderDiv.appendChild(card);
+          });
+
+          flowList.appendChild(folderDiv);
+        });
+      }
+
+      /**
+       * Handles selection toggle for Home Tab devices (no hard limit).
        *
        * @private
        * @param {string} id - Device ID.
@@ -1393,27 +1823,217 @@
        */
       function _handleHomeDeviceSelection(id, isSelected) {
         if (isSelected) {
-          if (selectedHomeDeviceIds.length < MAX_HOME_DEVICES) {
+          if (selectedHomeDeviceIds.indexOf(id) === -1) {
             selectedHomeDeviceIds.push(id);
           }
         } else {
           selectedHomeDeviceIds = selectedHomeDeviceIds.filter(i => i !== id);
         }
         _updateHomeCounter();
-        _renderHomeDeviceList(deviceSearchInput.value);
       }
 
       /**
-       * Updates the Home Tab selection counter.
+       * Handles selection toggle for Home Tab flows (no hard limit).
+       *
+       * @private
+       * @param {string} id - Flow ID.
+       * @param {boolean} isSelected - New checked state.
+       */
+      function _handleHomeFlowSelection(id, isSelected) {
+        if (isSelected) {
+          if (selectedHomeFlowIds.indexOf(id) === -1) {
+            selectedHomeFlowIds.push(id);
+          }
+        } else {
+          selectedHomeFlowIds = selectedHomeFlowIds.filter(i => i !== id);
+        }
+        _updateHomeCounter();
+      }
+
+      /**
+       * Updates the Home Tab footer summary counter and toggles the soft warning banner
+       * when total selected items exceed `HOME_ITEMS_WARNING_THRESHOLD`.
        *
        * @private
        */
       function _updateHomeCounter() {
-        selectionCounterLabel.innerText = selectedHomeDeviceIds.length + ' / ' + MAX_HOME_DEVICES;
-        if (selectedHomeDeviceIds.length >= MAX_HOME_DEVICES) {
-          selectionCounterLabel.classList.add('limit-reached');
+        const deviceCount = selectedHomeDeviceIds.length;
+        const flowCount = selectedHomeFlowIds.length;
+        const totalCount = deviceCount + flowCount;
+
+        selectionCounterLabel.innerText = Homey.__('settings.home_config.counter_summary')
+          .replace('{devices}', String(deviceCount))
+          .replace('{flows}', String(flowCount));
+
+        if (totalCount > HOME_ITEMS_WARNING_THRESHOLD) {
+          selectionCounterLabel.classList.add('warning-active');
+          homeWarningNoticeText.textContent = Homey.__('settings.home_config.warning_many_items')
+            .replace('{count}', String(totalCount))
+            .replace('{threshold}', String(HOME_ITEMS_WARNING_THRESHOLD));
+          homeWarningNotice.style.display = 'flex';
         } else {
-          selectionCounterLabel.classList.remove('limit-reached');
+          selectionCounterLabel.classList.remove('warning-active');
+          homeWarningNotice.style.display = 'none';
+        }
+      }
+
+      // ── Home Overview Configuration Logic ──────────────────────────────────────────
+
+      /**
+       * Loads overview settings and selectable devices from `/settings/overview` and zones.
+       *
+       * @private
+       */
+      function _loadOverviewData() {
+        overviewCustomSlots.innerHTML = '<p style="text-align:center; padding:15px; color:#999">' + _escapeHtml(Homey.__('settings.overview.loading')) + '</p>';
+
+        const _fetchOverview = () => {
+          Homey.api('GET', '/settings/overview', null, (err, res) => {
+            if (err) {
+              console.error('[Settings] Failed to load overview settings', err);
+              overviewCustomSlots.innerHTML = '<p style="text-align:center; padding:15px; color:#e74c3c">' + _escapeHtml(Homey.__('settings.overview.load_error')) + '</p>';
+              return;
+            }
+
+            const rawCfg = (res && res.config && typeof res.config === 'object') ? res.config : {};
+            overviewDevices = (res && Array.isArray(res.devices)) ? res.devices : [];
+            overviewConfigState = {
+              showIndoorTemp: rawCfg.showIndoorTemp !== false,
+              showOutdoorTemp: rawCfg.showOutdoorTemp !== false,
+              showLocksStatus: rawCfg.showLocksStatus !== false,
+              showLightsStatus: rawCfg.showLightsStatus !== false,
+              showPresence: rawCfg.showPresence === true,
+              customDevices: Array.isArray(rawCfg.customDevices) ? rawCfg.customDevices.slice(0, MAX_OVERVIEW_CUSTOM_DEVICES) : [],
+            };
+
+            ovIndoorChk.checked = overviewConfigState.showIndoorTemp;
+            ovOutdoorChk.checked = overviewConfigState.showOutdoorTemp;
+            ovLocksChk.checked = overviewConfigState.showLocksStatus;
+            ovLightsChk.checked = overviewConfigState.showLightsStatus;
+            ovPresenceChk.checked = overviewConfigState.showPresence;
+
+            _renderOverviewCustomSlots();
+          });
+        };
+
+        if (Object.keys(allZones).length === 0) {
+          Homey.api('GET', '/zones', null, (zErr, zones) => {
+            if (!zErr && zones) allZones = zones;
+            _fetchOverview();
+          });
+        } else {
+          _fetchOverview();
+        }
+      }
+
+      /**
+       * Renders the 2 customizable device selector cards (Device + Capability + Short Label).
+       *
+       * @private
+       */
+      function _renderOverviewCustomSlots() {
+        overviewCustomSlots.innerHTML = '';
+
+        const zoneOrder = _computeGlobalZoneOrder(allZones);
+        const grouped = {};
+        overviewDevices.forEach((dev) => {
+          const zId = dev.zone || '__default__';
+          const zName = (allZones[dev.zone] && allZones[dev.zone].name) ? allZones[dev.zone].name : 'Home';
+          if (!grouped[zId]) {
+            grouped[zId] = { id: zId, name: zName, devices: [] };
+          }
+          grouped[zId].devices.push(dev);
+        });
+
+        const sortedZones = Object.values(grouped).sort((a, b) => {
+          const orderA = zoneOrder[a.id] !== undefined ? zoneOrder[a.id] : 999999;
+          const orderB = zoneOrder[b.id] !== undefined ? zoneOrder[b.id] : 999999;
+          if (orderA !== orderB) return orderA - orderB;
+          return a.name.localeCompare(b.name);
+        });
+
+        const noneLabel = Homey.__('settings.overview.slot_none');
+        const slotTitleTemplate = Homey.__('settings.overview.slot_title');
+        const deviceLabel = Homey.__('settings.overview.slot_device_label');
+        const capLabel = Homey.__('settings.overview.slot_capability_label');
+        const shortLabelText = Homey.__('settings.overview.slot_short_label');
+        const shortLabelPlaceholder = Homey.__('settings.overview.slot_short_placeholder');
+
+        const _buildDeviceOptionsHtml = (selectedDeviceId) => {
+          let html = `<option value="">${_escapeHtml(noneLabel)}</option>`;
+          sortedZones.forEach((group) => {
+            html += `<optgroup label="${_escapeHtml(group.name)}">`;
+            group.devices.sort((a, b) => a.name.localeCompare(b.name)).forEach((dev) => {
+              const sel = dev.id === selectedDeviceId ? ' selected' : '';
+              html += `<option value="${_escapeHtml(dev.id)}"${sel}>${_escapeHtml(dev.name)}</option>`;
+            });
+            html += '</optgroup>';
+          });
+          return html;
+        };
+
+        const _buildCapOptionsHtml = (deviceObj, selectedCapId) => {
+          if (!deviceObj || !Array.isArray(deviceObj.capabilities)) return '';
+          return deviceObj.capabilities.map((cap) => {
+            const unitSuffix = cap.units ? ` (${cap.units})` : '';
+            const sel = cap.id === selectedCapId ? ' selected' : '';
+            return `<option value="${_escapeHtml(cap.id)}"${sel}>${_escapeHtml(cap.title + unitSuffix)}</option>`;
+          }).join('');
+        };
+
+        for (let i = 0; i < MAX_OVERVIEW_CUSTOM_DEVICES; i++) {
+          const existing = overviewConfigState.customDevices[i] || { deviceId: '', capabilityId: '', label: '' };
+          const matchedDev = overviewDevices.find((d) => d.id === existing.deviceId) || null;
+          const activeCapId = matchedDev
+            ? (matchedDev.capabilities.some((c) => c.id === existing.capabilityId) ? existing.capabilityId : matchedDev.defaultCapabilityId)
+            : '';
+
+          const card = document.createElement('div');
+          card.className = 'overview-slot-card';
+          card.dataset.slotIndex = String(i);
+          card.innerHTML = `
+            <div class="overview-slot-title">${_escapeHtml(slotTitleTemplate.replace('{index}', String(i + 1)))}</div>
+            <div class="overview-slot-field">
+              <label class="homey-form-label" for="ov_dev_${i}">${_escapeHtml(deviceLabel)}</label>
+              <select id="ov_dev_${i}" class="homey-form-select">
+                ${_buildDeviceOptionsHtml(matchedDev ? matchedDev.id : '')}
+              </select>
+            </div>
+            <div class="overview-slot-field ov-cap-wrap" style="display: ${matchedDev ? 'block' : 'none'};">
+              <label class="homey-form-label" for="ov_cap_${i}">${_escapeHtml(capLabel)}</label>
+              <select id="ov_cap_${i}" class="homey-form-select">
+                ${_buildCapOptionsHtml(matchedDev, activeCapId)}
+              </select>
+            </div>
+            <div class="overview-slot-field ov-label-wrap" style="display: ${matchedDev ? 'block' : 'none'};">
+              <label class="homey-form-label" for="ov_label_${i}">${_escapeHtml(shortLabelText)}</label>
+              <input id="ov_label_${i}" type="text" maxlength="24" class="homey-form-input"
+                placeholder="${_escapeHtml(shortLabelPlaceholder)}" value="${_escapeHtml(existing.label || '')}">
+            </div>
+          `;
+
+          const devSelect = card.querySelector(`#ov_dev_${i}`);
+          const capWrap = card.querySelector('.ov-cap-wrap');
+          const capSelect = card.querySelector(`#ov_cap_${i}`);
+          const labelWrap = card.querySelector('.ov-label-wrap');
+          const labelInput = card.querySelector(`#ov_label_${i}`);
+
+          devSelect.addEventListener('change', () => {
+            const pickedId = devSelect.value;
+            const pickedDev = overviewDevices.find((d) => d.id === pickedId) || null;
+            if (pickedDev) {
+              capSelect.innerHTML = _buildCapOptionsHtml(pickedDev, pickedDev.defaultCapabilityId);
+              capWrap.style.display = 'block';
+              labelWrap.style.display = 'block';
+            } else {
+              capSelect.innerHTML = '';
+              capWrap.style.display = 'none';
+              labelWrap.style.display = 'none';
+              labelInput.value = '';
+            }
+          });
+
+          overviewCustomSlots.appendChild(card);
         }
       }
 
@@ -1709,7 +2329,73 @@
       // Submenu Navigation Handlers
       document.getElementById('nav_home_config').addEventListener('click', () => {
         _showView(viewSelector);
+        _switchHomeConfigTab('devices');
         _loadHomeConfigData();
+      });
+
+      tabHomeDevices.addEventListener('click', () => _switchHomeConfigTab('devices'));
+      tabHomeFlows.addEventListener('click', () => _switchHomeConfigTab('flows'));
+      tabHomeDevices.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          _switchHomeConfigTab('devices');
+        }
+      });
+      tabHomeFlows.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          _switchHomeConfigTab('flows');
+        }
+      });
+
+      document.getElementById('nav_overview').addEventListener('click', () => {
+        _showView(viewOverview);
+        _loadOverviewData();
+      });
+
+      document.querySelectorAll('.overview-toggle-card').forEach((card) => {
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('.toggle-switch')) return;
+          const chk = card.querySelector('input[type="checkbox"]');
+          if (chk) chk.checked = !chk.checked;
+        });
+      });
+
+      saveOverviewBtn.addEventListener('click', () => {
+        const customDevices = [];
+        for (let i = 0; i < MAX_OVERVIEW_CUSTOM_DEVICES; i++) {
+          const devEl = document.getElementById(`ov_dev_${i}`);
+          const capEl = document.getElementById(`ov_cap_${i}`);
+          const lblEl = document.getElementById(`ov_label_${i}`);
+          if (devEl && devEl.value && capEl && capEl.value) {
+            customDevices.push({
+              deviceId: devEl.value,
+              capabilityId: capEl.value,
+              label: lblEl ? lblEl.value.trim().slice(0, 24) : '',
+            });
+          }
+        }
+
+        const payload = {
+          showIndoorTemp: Boolean(ovIndoorChk.checked),
+          showOutdoorTemp: Boolean(ovOutdoorChk.checked),
+          showLocksStatus: Boolean(ovLocksChk.checked),
+          showLightsStatus: Boolean(ovLightsChk.checked),
+          showPresence: Boolean(ovPresenceChk.checked),
+          customDevices,
+        };
+
+        saveOverviewBtn.disabled = true;
+        Homey.set('home_overview_config', payload, (err) => {
+          saveOverviewBtn.disabled = false;
+          if (err) {
+            console.error('[Settings] Error saving home_overview_config:', err);
+            _showToast(Homey.__('settings.common.error_generic'), 'error');
+            return;
+          }
+          overviewConfigState = payload;
+          _showToast(Homey.__('settings.common.saved'), 'success');
+        });
       });
 
       document.getElementById('nav_geofence').addEventListener('click', () => {
@@ -1734,21 +2420,35 @@
       });
 
       // Search Inputs
-      deviceSearchInput.addEventListener('input', (e) => _renderHomeDeviceList(e.target.value));
+      deviceSearchInput.addEventListener('input', (e) => {
+        if (activeHomeConfigTab === 'flows') {
+          _renderHomeFlowList(e.target.value);
+        } else {
+          _renderHomeDeviceList(e.target.value);
+        }
+      });
       geofenceSearchInput.addEventListener('input', (e) => _renderGeofenceList(e.target.value));
       climateSearchInput.addEventListener('input', (e) => _renderClimateList(e.target.value));
 
-      // Save Home Tab Devices
+      // Save Home Tab Devices & Flows
       saveBtn.addEventListener('click', () => {
         saveBtn.disabled = true;
-        Homey.set('home_devices_ids', selectedHomeDeviceIds, (err) => {
-          saveBtn.disabled = false;
-          if (err) {
-            console.error('[Settings] Error saving home_devices_ids:', err);
+        Homey.set('home_devices_ids', selectedHomeDeviceIds, (devErr) => {
+          if (devErr) {
+            saveBtn.disabled = false;
+            console.error('[Settings] Error saving home_devices_ids:', devErr);
             _showToast(Homey.__('settings.common.error_generic'), 'error');
             return;
           }
-          _showToast(Homey.__('settings.common.saved'), 'success');
+          Homey.set('home_flows_ids', selectedHomeFlowIds, (flowErr) => {
+            saveBtn.disabled = false;
+            if (flowErr) {
+              console.error('[Settings] Error saving home_flows_ids:', flowErr);
+              _showToast(Homey.__('settings.common.error_generic'), 'error');
+              return;
+            }
+            _showToast(Homey.__('settings.common.saved'), 'success');
+          });
         });
       });
 

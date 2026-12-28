@@ -1,6 +1,6 @@
 {
   "id": "com.dimapp.aaos",
-  "version": "1.6.3",
+  "version": "1.7.0",
   "compatibility": ">=12.0.0",
   "sdk": 3,
   "brandColor": "#3DDC84",
@@ -64,6 +64,10 @@
       "method": "GET",
       "path": "/devices"
     },
+    "getFlows": {
+      "method": "GET",
+      "path": "/flows"
+    },
     "getZones": {
       "method": "GET",
       "path": "/zones"
@@ -91,6 +95,15 @@
     "getSettingsThermometers": {
       "method": "GET",
       "path": "/settings/thermometers"
+    },
+    "getOverviewConfig": {
+      "method": "GET",
+      "path": "/overview",
+      "public": true
+    },
+    "getSettingsOverview": {
+      "method": "GET",
+      "path": "/settings/overview"
     },
     "getLogStatus": {
       "method": "GET",

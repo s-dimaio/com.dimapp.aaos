@@ -132,9 +132,12 @@ class HomeyAaosCompanionApp extends Homey.App {
     }
 
     const homeDevices = this.homey.settings.get('home_devices_ids') || [];
+    const homeFlows = this.homey.settings.get('home_flows_ids') || [];
     const geofenceDevices = this.homey.settings.get('geofence_device_ids') || [];
     const thermometersConfig = this.homey.settings.get('thermometers_config') || {};
-    this.log(`[${TAG}:onInit] Stored configuration: home_devices=${homeDevices.length}, geofence_devices=${geofenceDevices.length}, thermometers=${Object.keys(thermometersConfig).length}`);
+    const overviewConfig = this.homey.settings.get('home_overview_config') || {};
+    const overviewCustomCount = Array.isArray(overviewConfig.customDevices) ? overviewConfig.customDevices.length : 0;
+    this.log(`[${TAG}:onInit] Stored configuration: home_devices=${homeDevices.length}, home_flows=${homeFlows.length}, geofence_devices=${geofenceDevices.length}, thermometers=${Object.keys(thermometersConfig).length}, overview_custom=${overviewCustomCount}`);
 
     const savedHashes = this.homey.settings.get('authorized_token_hashes') || [];
     this._authorizedTokenHashes = new Set(Array.isArray(savedHashes) ? savedHashes : []);
@@ -477,10 +480,63 @@ class HomeyAaosCompanionApp extends Homey.App {
         }
       }
 
-      return { cleanedHomeCount, cleanedGeofenceCount, cleanedThermometersCount };
+      // 4. Sanitize home_overview_config.customDevices (Home Overview)
+      const currentOverview = this.homey.settings.get('home_overview_config');
+      let cleanedOverviewCount = 0;
+      if (currentOverview && typeof currentOverview === 'object' && Array.isArray(currentOverview.customDevices) && currentOverview.customDevices.length > 0) {
+        const cleanedCustom = currentOverview.customDevices.filter(
+          (entry) => entry && typeof entry.deviceId === 'string' && validDeviceIds.has(entry.deviceId)
+        );
+        if (cleanedCustom.length !== currentOverview.customDevices.length) {
+          cleanedOverviewCount = currentOverview.customDevices.length - cleanedCustom.length;
+          this.homey.settings.set('home_overview_config', {
+            ...currentOverview,
+            customDevices: cleanedCustom,
+          });
+          this.log(`[${TAG}:cleanupDeletedDevices] Purged ${cleanedOverviewCount} deleted device(s) from 'home_overview_config.customDevices' (remaining: ${cleanedCustom.length}).`);
+        }
+      }
+
+      return { cleanedHomeCount, cleanedGeofenceCount, cleanedThermometersCount, cleanedOverviewCount };
     } catch (err) {
       this.error(`[${TAG}:cleanupDeletedDevices] Error during device cleanup:`, err.message || err);
       return { cleanedHomeCount: 0, cleanedGeofenceCount: 0, cleanedThermometersCount: 0 };
+    }
+  }
+
+  /**
+   * Purges orphaned, deleted, or non-triggerable flow identifiers from `home_flows_ids`.
+   *
+   * @public
+   * @async
+   * @param {string[]} validFlowIds - List of currently valid triggerable flow UUIDs.
+   * @returns {Promise<{cleanedFlowsCount: number}>} Summary containing the number of removed flow IDs.
+   * @example
+   * await homey.app.cleanupDeletedFlows(['flow-id-1', 'flow-id-2']);
+   */
+  async cleanupDeletedFlows(validFlowIds) {
+    try {
+      if (!Array.isArray(validFlowIds)) {
+        return { cleanedFlowsCount: 0 };
+      }
+
+      const validSet = new Set(validFlowIds);
+      const currentFlowIds = this.homey.settings.get('home_flows_ids') || [];
+      let cleanedFlowsCount = 0;
+
+      if (Array.isArray(currentFlowIds) && currentFlowIds.length > 0) {
+        const cleanedFlowIds = currentFlowIds.filter(id => validSet.has(id));
+        if (cleanedFlowIds.length !== currentFlowIds.length) {
+          cleanedFlowsCount = currentFlowIds.length - cleanedFlowIds.length;
+          this.homey.settings.set('home_flows_ids', cleanedFlowIds);
+          this.log(`[${TAG}:cleanupDeletedFlows] Purged ${cleanedFlowsCount} deleted or unavailable flow(s) from 'home_flows_ids' (remaining: ${cleanedFlowIds.length}).`);
+        }
+      }
+
+      return { cleanedFlowsCount };
+    } catch (err) {
+      this.error(`[${TAG}:cleanupDeletedFlows] Error during flow cleanup:`, err.message || err);
+      return { cleanedFlowsCount: 0 };
     }
   }
 

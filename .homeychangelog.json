@@ -70,5 +70,9 @@
   "1.6.3": {
     "en": "General security improvements. Re-pairing on your vehicle is required after this update; please also ensure your Android Automotive OS app is updated to version 1.10.x.",
     "it": "Miglioramenti generali della sicurezza. È necessario effettuare un nuovo pairing sull'auto dopo questo aggiornamento; assicurati inoltre di aver aggiornato l'app Android Automotive OS alla versione 1.10.x."
+  },
+  "1.7.0": {
+    "en": "(i) Added support for selecting Flows (grouped by folder) to display on the car Home screen; \n(ii) Redesigned Home Tab settings with separate Devices and Flows tabs, modern toggle switches, and no hard selection limit (with an informative notice above 12 items); \n(iii) Added Home Overview settings to customize temperatures, locks, lights, home presence, and up to 2 custom devices; \n(iv) General improvements.",
+    "it": "(i) Aggiunta la possibilità di selezionare i Flow (raggruppati per cartella) da mostrare nella schermata Home dell'auto; \n(ii) Rinnovate le impostazioni della Tab Home con schede separate per Dispositivi e Flows, interruttori moderni e nessun limite rigido di selezione (con un avviso informativo oltre i 12 elementi); \n(iii) Aggiunte le impostazioni Panoramica Casa per personalizzare temperature, serrature, luci, presenza casa e fino a 2 dispositivi a scelta; \n(iv) Miglioramenti generali."
   }
 }

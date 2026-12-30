@@ -110,13 +110,24 @@ class HomeyAaosCompanionApp extends Homey.App {
    */
   _authorizedTokenHashes = new Set();
 
+  /**
+   * Listener reference for `homey.settings` changes, stored for cleanup in `onUninit()`.
+   * @private
+   * @type {Function|null}
+   */
+  _onSettingsSet = null;
+
   // ── Lifecycle ──────────────────────────────────────────────────────────────
 
   /**
    * Called by Homey when the app starts.
    *
    * @public
+   * @async
    * @returns {Promise<void>}
+   * @example
+   * // Invoked automatically by the Homey runtime when the app boots.
+   * await app.onInit();
    */
   async onInit() {
     this._logManager = new LogManager(this);
@@ -147,8 +158,8 @@ class HomeyAaosCompanionApp extends Homey.App {
     this.log(`[${TAG}:onInit] Allowed climate device classes: ${climateClasses}`);
 
     try {
-      const lat = this.homey.geolocation.getLatitude();
-      const lng = this.homey.geolocation.getLongitude();
+      this.homey.geolocation.getLatitude();
+      this.homey.geolocation.getLongitude();
       this.log(`[${TAG}:onInit] Home location configured: lat=***, lng=***`);
     } catch (err) {
       this.log(`[${TAG}:onInit] Home location not configured or unavailable: ${err.message}`);
@@ -157,7 +168,7 @@ class HomeyAaosCompanionApp extends Homey.App {
     const isDebug = this.isDebugLoggingEnabled();
     this.log(`[${TAG}:onInit] Debug logging is ${isDebug ? 'ENABLED' : 'DISABLED'}.`);
 
-    this.homey.settings.on('set', async (key) => {
+    this._onSettingsSet = async (key) => {
       if (key === 'debug_logging_enabled') {
         const state = this.isDebugLoggingEnabled();
         if (this._logManager) {
@@ -165,7 +176,35 @@ class HomeyAaosCompanionApp extends Homey.App {
         }
         this.log(`[${TAG}:onInit] Debug logging state changed: ${state ? 'ENABLED' : 'DISABLED'}`);
       }
-    });
+    };
+    this.homey.settings.on('set', this._onSettingsSet);
+  }
+
+  /**
+   * Called by Homey when the app is stopping or being uninstalled.
+   *
+   * Releases all active resources: removes the settings listener, clears pending
+   * OAuth2 session timers and callback listeners, and empties the rate-limit log.
+   *
+   * @public
+   * @async
+   * @returns {Promise<void>}
+   * @example
+   * // Invoked automatically by the Homey runtime during app shutdown.
+   * await app.onUninit();
+   */
+  async onUninit() {
+    if (this._onSettingsSet && typeof this.homey.settings.removeListener === 'function') {
+      this.homey.settings.removeListener('set', this._onSettingsSet);
+      this._onSettingsSet = null;
+    }
+
+    for (const sessionId of Array.from(this._sessions.keys())) {
+      this._destroySession(sessionId);
+    }
+
+    this._rateLimits.clear();
+    this.log(`[${TAG}:onUninit] Resources cleaned up and app stopped.`);
   }
 
   // ── Public Methods (called from api.js) ────────────────────────────────────
@@ -227,7 +266,7 @@ class HomeyAaosCompanionApp extends Homey.App {
       this.homey.cloud.createOAuth2Callback(baseAuthUrl)
         .then((oauthCallback) => {
           oauthCallback.on('url', (authUrl) => {
-            this.log(`[${TAG}:startAuthSession] Auth URL generated for session ${sessionId.substring(0, 8)}...: ${authUrl}`);
+            this.log(`[${TAG}:startAuthSession] Auth URL generated for session ${sessionId.substring(0, 8)}...`);
 
             // Store session in memory with reference to oauthCallback for listener cleanup
             const timer = setTimeout(() => {
@@ -296,8 +335,8 @@ class HomeyAaosCompanionApp extends Homey.App {
    * Validates whether a given session token is authorized to access protected companion endpoints.
    *
    * Validation sequence:
-   * 1. Checks if the token matches the Homey Pro local Owner API token.
-   * 2. Checks if the SHA-256 hash exists in the in-memory authorized token hash set.
+   * 1. Checks if the SHA-256 hash exists in the in-memory authorized token hash set (O(1) fast path).
+   * 2. Checks if the token matches the Homey Pro local Owner API token.
    * 3. Fallback for pre-existing client sessions: Validates the token directly against the local
    *    Homey Pro gateway (`GET /api/manager/devices/device`). If authorized (HTTP 200), caches the
    *    hash for subsequent O(1) lookups.
@@ -316,20 +355,20 @@ class HomeyAaosCompanionApp extends Homey.App {
 
     const cleanToken = token.trim();
 
-    // 1. Check Owner API Token
+    // 1. Check cached SHA-256 hashes (O(1) fast path, avoids IPC overhead per request)
+    const hash = crypto.createHash('sha256').update(cleanToken).digest('hex');
+    if (this._authorizedTokenHashes && this._authorizedTokenHashes.has(hash)) {
+      return true;
+    }
+
+    // 2. Check Owner API Token
     try {
       const ownerToken = await this.homey.api.getOwnerApiToken();
       if (ownerToken && cleanToken === ownerToken) {
         return true;
       }
     } catch (err) {
-      // Ignore owner token retrieval failure
-    }
-
-    // 2. Check cached SHA-256 hashes
-    const hash = crypto.createHash('sha256').update(cleanToken).digest('hex');
-    if (this._authorizedTokenHashes && this._authorizedTokenHashes.has(hash)) {
-      return true;
+      this.debugLog(`${TAG}:isValidSessionToken`, 'Owner API token retrieval failed:', err.message || err);
     }
 
     // 3. Fallback verification against local Homey gateway for pre-existing sessions
@@ -414,7 +453,7 @@ class HomeyAaosCompanionApp extends Homey.App {
    * @public
    * @async
    * @param {object|null} [devicesMap=null] - Optional pre-fetched map of devices from Homey REST API. If omitted, fetched locally.
-   * @returns {Promise<{cleanedHomeCount: number, cleanedGeofenceCount: number, cleanedThermometersCount: number}>} Summary of pruned devices.
+   * @returns {Promise<{cleanedHomeCount: number, cleanedGeofenceCount: number, cleanedThermometersCount: number, cleanedOverviewCount: number}>} Summary of pruned devices.
    * @example
    * await homey.app.cleanupDeletedDevices();
    */
@@ -429,7 +468,7 @@ class HomeyAaosCompanionApp extends Homey.App {
         });
         if (!response.ok) {
           this.error(`[${TAG}:cleanupDeletedDevices] Failed to fetch devices for cleanup. HTTP ${response.status}`);
-          return { cleanedHomeCount: 0, cleanedGeofenceCount: 0, cleanedThermometersCount: 0 };
+          return { cleanedHomeCount: 0, cleanedGeofenceCount: 0, cleanedThermometersCount: 0, cleanedOverviewCount: 0 };
         }
         devices = await response.json();
       }
@@ -500,7 +539,7 @@ class HomeyAaosCompanionApp extends Homey.App {
       return { cleanedHomeCount, cleanedGeofenceCount, cleanedThermometersCount, cleanedOverviewCount };
     } catch (err) {
       this.error(`[${TAG}:cleanupDeletedDevices] Error during device cleanup:`, err.message || err);
-      return { cleanedHomeCount: 0, cleanedGeofenceCount: 0, cleanedThermometersCount: 0 };
+      return { cleanedHomeCount: 0, cleanedGeofenceCount: 0, cleanedThermometersCount: 0, cleanedOverviewCount: 0 };
     }
   }
 
@@ -687,21 +726,25 @@ class HomeyAaosCompanionApp extends Homey.App {
   }
 
   /**
-   * Exchanges the OAuth2 authorization code for an access + refresh token pair by
-   * calling the Athom Cloud token endpoint.
+   * Exchanges an OAuth2 authorization code for an Athom Cloud access/refresh token pair,
+   * verifies local hub membership via `_verifyHubMembership`, establishes a scoped user
+   * session token via `_createHomeyUserSession`, and resolves the hub name and location.
    *
-   * On success, updates the session status to `'complete'` and stores the token.
+   * On success, updates the session status to `'complete'` and stores the delivered payload.
    * On failure, updates the session status to `'error'`.
    *
    * @private
+   * @async
    * @param {string} sessionId - The session identifier.
    * @param {string} code - The authorization code received from `createOAuth2Callback`.
    * @returns {Promise<void>}
+   * @example
+   * await this._exchangeCode('a1b2c3d4...', 'oauth_code_value');
    */
   async _exchangeCode(sessionId, code) {
     const session = this._sessions.get(sessionId);
     if (!session) {
-      this.error(`${TAG}: Session ${sessionId.substring(0, 8)}... not found during code exchange.`);
+      this.error(`[${TAG}:_exchangeCode] Session ${sessionId.substring(0, 8)}... not found during code exchange.`);
       return;
     }
 
@@ -745,9 +788,10 @@ class HomeyAaosCompanionApp extends Homey.App {
 
       const ownerSessionToken = await this.homey.api.getOwnerApiToken();
 
-      // Retrieve the hub's user-defined system name via the REST API using the Owner token.
+      // Retrieve the hub's user-defined system name via local loopback first, falling back to cloud URL.
       try {
-        const nameRes = await fetch(`${homeyApiUrl}manager/system/name`, {
+        const localUrl = await this.homey.api.getLocalUrl();
+        const nameRes = await fetch(`${localUrl}/api/manager/system/name`, {
           headers: { Authorization: `Bearer ${ownerSessionToken}` },
         });
         if (nameRes.ok) {
@@ -760,10 +804,11 @@ class HomeyAaosCompanionApp extends Homey.App {
             localHomeyName = nameData.value.trim();
           }
         }
-      } catch (nameErr) {
-        this.log(`[${TAG}:_exchangeCode] Could not fetch system name from /manager/system/name, trying fallback: ${nameErr.message}`);
+      } catch (localNameErr) {
+        this.log(`[${TAG}:_exchangeCode] Local system name fetch failed (${localNameErr.message}), trying local /manager/system...`);
         try {
-          const sysRes = await fetch(`${homeyApiUrl}manager/system`, {
+          const localUrl = await this.homey.api.getLocalUrl();
+          const sysRes = await fetch(`${localUrl}/api/manager/system`, {
             headers: { Authorization: `Bearer ${ownerSessionToken}` },
           });
           if (sysRes.ok) {
@@ -772,8 +817,25 @@ class HomeyAaosCompanionApp extends Homey.App {
               localHomeyName = sysData.name.trim();
             }
           }
-        } catch (fallbackErr) {
-          this.log(`[${TAG}:_exchangeCode] Could not fetch local system name, using default: ${fallbackErr.message}`);
+        } catch (localFallbackErr) {
+          this.log(`[${TAG}:_exchangeCode] Local /manager/system fallback failed (${localFallbackErr.message}), trying cloud URL...`);
+          try {
+            const cloudNameRes = await fetch(`${homeyApiUrl}manager/system/name`, {
+              headers: { Authorization: `Bearer ${ownerSessionToken}` },
+            });
+            if (cloudNameRes.ok) {
+              const cloudNameData = await cloudNameRes.json();
+              if (typeof cloudNameData === 'string' && cloudNameData.trim()) {
+                localHomeyName = cloudNameData.trim();
+              } else if (cloudNameData && typeof cloudNameData.name === 'string') {
+                localHomeyName = cloudNameData.name.trim();
+              } else if (cloudNameData && typeof cloudNameData.value === 'string') {
+                localHomeyName = cloudNameData.value.trim();
+              }
+            }
+          } catch (cloudFallbackErr) {
+            this.log(`[${TAG}:_exchangeCode] Could not fetch system name, using default: ${cloudFallbackErr.message}`);
+          }
         }
       }
 
@@ -1100,12 +1162,15 @@ class HomeyAaosCompanionApp extends Homey.App {
    * this.log('[Auth:start] Initializing pairing session');
    */
   log(...args) {
-    super.log(...args);
-    if (this._isLoggingInternal) return;
+    if (this._isLoggingInternal) {
+      super.log(...args);
+      return;
+    }
+    const sanitizedArgs = args.map(arg => this._sanitizeLogPayload(arg));
+    super.log(...sanitizedArgs);
     if (this._logManager && this._logManager.isDebugEnabled()) {
       try {
         this._isLoggingInternal = true;
-        const sanitizedArgs = args.map(arg => this._sanitizeLogPayload(arg));
         const formatted = sanitizedArgs.map(arg => {
           if (arg === null || arg === undefined) return String(arg);
           if (typeof arg === 'object') {
@@ -1128,8 +1193,8 @@ class HomeyAaosCompanionApp extends Homey.App {
   }
 
   /**
-   * Overrides {@link Homey.App#error} to print to standard error console (stderr) and mirror sanitized
-   * error messages to the persistent LogManager diagnostic file.
+   * Overrides {@link Homey.App#error} to print sanitized output to standard error console (stderr)
+   * and mirror sanitized error messages to the persistent LogManager diagnostic file.
    *
    * @public
    * @param {...any} args - Error messages, Error instances, or objects to output.
@@ -1138,12 +1203,15 @@ class HomeyAaosCompanionApp extends Homey.App {
    * this.error('[Auth:exchange] Code exchange failed:', error.message);
    */
   error(...args) {
-    super.error(...args);
-    if (this._isLoggingInternal) return;
+    if (this._isLoggingInternal) {
+      super.error(...args);
+      return;
+    }
+    const sanitizedArgs = args.map(arg => this._sanitizeLogPayload(arg));
+    super.error(...sanitizedArgs);
     if (this._logManager) {
       try {
         this._isLoggingInternal = true;
-        const sanitizedArgs = args.map(arg => this._sanitizeLogPayload(arg));
         const formatted = sanitizedArgs.map(arg => {
           if (arg === null || arg === undefined) return String(arg);
           if (arg instanceof Error) {

@@ -74,5 +74,9 @@
   "1.7.0": {
     "en": "(i) Added support for selecting Flows (grouped by folder) to display on the car Home screen; \n(ii) Redesigned Home Tab settings with separate Devices and Flows tabs, modern toggle switches, and no hard selection limit (with an informative notice above 12 items); \n(iii) Added Home Overview settings to customize temperatures, locks, lights, home presence, and up to 2 custom devices; \n(iv) General improvements.",
     "it": "(i) Aggiunta la possibilità di selezionare i Flow (raggruppati per cartella) da mostrare nella schermata Home dell'auto; \n(ii) Rinnovate le impostazioni della Tab Home con schede separate per Dispositivi e Flows, interruttori moderni e nessun limite rigido di selezione (con un avviso informativo oltre i 12 elementi); \n(iii) Aggiunte le impostazioni Panoramica Casa per personalizzare temperature, serrature, luci, presenza casa e fino a 2 dispositivi a scelta; \n(iv) Miglioramenti generali."
+  },
+  "1.7.1": {
+    "en": "(i) Home presence on the car now shows the first names of the people at home; \\n(ii) Improved privacy and security; \\n(iii) General improvements.",
+    "it": "(i) La presenza in casa sull'auto ora mostra i nomi di chi è in casa; \\n(ii) Migliorate privacy e sicurezza; \\n(iii) Miglioramenti generali."
   }
 }

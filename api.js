@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('fs');
 const Homey = require('homey');
 
 /**
@@ -22,8 +23,6 @@ const Homey = require('homey');
 
 /** @constant {RegExp} SESSION_ID_REGEX - Strict validation pattern for AAOS session IDs (64 hexadecimal characters). */
 const SESSION_ID_REGEX = /^[0-9a-fA-F]{64}$/;
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Default device classes considered valid environmental/climate temperature sources.
@@ -131,16 +130,22 @@ function pollAuth({ homey, query }) {
 /**
  * Handles `POST /auth/refresh`.
  *
- * Verifies the provided athom_refresh_token by querying Athom Cloud.
- * If valid, generates a new owner API token and returns it along with the new refresh token.
+ * Verifies the provided `athom_refresh_token` by rotating it via Athom Cloud.
+ * If valid and hub membership is confirmed, establishes a renewed scoped user session
+ * token via bound delegation and returns both tokens.
  *
  * @public
+ * @async
  * @param {object} args - Request arguments provided by the Homey runtime.
  * @param {import('homey').Homey} args.homey - The Homey instance.
  * @param {object} args.body - The parsed JSON request body.
  * @param {string} args.body.athom_refresh_token - The Athom Cloud OAuth2 refresh token (mandatory).
- * @returns {Promise<{session_token: string, athom_refresh_token: string}>} The new tokens.
- * @throws {Error} If athom_refresh_token is missing, invalid, or rate limits are exceeded (HTTP 400 or 429).
+ * @returns {Promise<{session_token: string, athom_refresh_token: string}>} The renewed tokens.
+ * @throws {Error} If `athom_refresh_token` is missing, invalid, or rate limits are exceeded (HTTP 400 or 429).
+ * @example
+ * // Request:
+ * // POST https://{homeyId}.connect.athom.com/api/app/com.dimapp.aaos/auth/refresh
+ * // { "athom_refresh_token": "eyJhbGciOi..." }
  */
 async function refreshAuth({ homey, body }) {
   const athomRefreshToken = body?.athom_refresh_token;
@@ -247,6 +252,17 @@ async function getFlows({ homey }) {
   const token = await homey.api.getOwnerApiToken();
   const authHeaders = { Authorization: `Bearer ${token}` };
 
+  /**
+   * Fetches JSON from a local Homey API endpoint, returning `null` on failure.
+   *
+   * @private
+   * @async
+   * @param {string} url - Full local REST endpoint URL.
+   * @param {string} label - Descriptive label used for error logging.
+   * @returns {Promise<object|null>} Parsed JSON map or `null` if unavailable.
+   * @example
+   * const folders = await _safeFetchJson(`${localUrl}/api/manager/flow/flowfolder`, 'flow folders');
+   */
   const _safeFetchJson = async (url, label) => {
     try {
       const res = await fetch(url, { headers: authHeaders });
@@ -273,6 +289,17 @@ async function getFlows({ homey }) {
 
   const folders = (foldersMap && typeof foldersMap === 'object') ? foldersMap : {};
 
+  /**
+   * Filters a raw Homey flow map to manually triggerable, enabled, non-broken flows
+   * and maps each entry to a simplified object with resolved folder metadata.
+   *
+   * @private
+   * @param {object|null} flowMap - Raw flow map from Homey API.
+   * @param {boolean} isAdvanced - `true` for Advanced Flows, `false` for Standard Flows.
+   * @returns {Array<{id: string, name: string, folder: string|null, folderName: string|null, isAdvanced: boolean}>} Mapped flow entries.
+   * @example
+   * const list = _mapFlowEntries(standardMap, false);
+   */
   const _mapFlowEntries = (flowMap, isAdvanced) => {
     if (!flowMap || typeof flowMap !== 'object') return [];
     const results = [];
@@ -319,8 +346,20 @@ async function getFlows({ homey }) {
 }
 
 /**
- * Proxy for getting all lights and locks.
- * Used by the settings page.
+ * Handles `GET /devices`.
+ *
+ * Internal settings proxy returning all visible, non-grouped lights, locks,
+ * garage doors, and doorbells from the local Homey Pro REST API.
+ * Also purges orphaned device IDs from stored app settings.
+ *
+ * @public
+ * @async
+ * @param {object} args - Request arguments provided by the Homey runtime.
+ * @param {import('homey').Homey} args.homey - The Homey application instance.
+ * @returns {Promise<Object.<string, {id: string, name: string, class: string, zone: string}>>} Filtered map of devices keyed by ID.
+ * @throws {Error} If fetching devices from the local Homey API fails.
+ * @example
+ * // Homey.api('GET', '/devices', null, callback);
  */
 async function getDevices({ homey }) {
   homey.app.log('[api:getDevices] Proxy request received');
@@ -464,8 +503,18 @@ async function getDevices({ homey }) {
 }
 
 /**
- * Proxy for getting all zones.
- * Used by the settings page.
+ * Handles `GET /zones`.
+ *
+ * Internal settings proxy returning all zones registered on the local Homey Pro hub.
+ *
+ * @public
+ * @async
+ * @param {object} args - Request arguments provided by the Homey runtime.
+ * @param {import('homey').Homey} args.homey - The Homey application instance.
+ * @returns {Promise<Object.<string, object>>} Map of zone ID to Zone object.
+ * @throws {Error} If fetching zones from the local Homey API fails.
+ * @example
+ * // Homey.api('GET', '/zones', null, callback);
  */
 async function getZones({ homey }) {
   homey.app.log('[api:getZones] Proxy request received');
@@ -610,27 +659,6 @@ async function postGeofenceEvent(args) {
 }
 
 /**
- * Handles `GET /thermometers`.
- *
- * Enforces session token authorization, retrieves the thermometer classification configuration
- * (indoor, outdoor) and the list of available devices with temperature measurement capabilities,
- * filtering out any devices natively excluded from Homey climate (climate_exclude: true),
- * marked as hidden, or whose effective class is not among the allowed climate classes.
- *
- * @public
- * @async
- * @param {object} args - Request arguments provided by Homey Web API.
- * @param {import('homey').Homey} args.homey - The Homey application instance.
- * @returns {Promise<{config: Object.<string, string>, devices: Array<{id: string, name: string, zone: string}>, allowed_classes: string[]}>}
- * @throws {Error} If the request is unauthenticated or unauthorized (HTTP 401).
- * @example
- * // Request:
- * // GET https://{homeyId}.connect.athom.com/api/app/com.dimapp.aaos/thermometers?token=<sessionToken>
- * //
- * // Response:
- * // { "config": { "dev-1": "indoor", "dev-2": "outdoor" }, "devices": [...], "allowed_classes": ["sensor", "thermostat", "heater", "airconditioning"] }
- */
-/**
  * Shared helper to fetch available climate devices and user thermometer configuration.
  *
  * @private
@@ -734,8 +762,6 @@ async function getSettingsThermometers({ homey }) {
   return _fetchThermometersData(homey);
 }
 
-const fs = require('fs');
-
 const MAX_LOG_BACKUPS = 2; // index 0 (active), 1, 2
 
 /**
@@ -833,6 +859,8 @@ function _normalizeOverviewConfig(raw) {
  * @param {string|object|null|undefined} title - Raw capability title.
  * @param {string} fallbackId - Capability identifier used if title is absent.
  * @returns {string} Readable title.
+ * @example
+ * const title = _resolveCapabilityTitle({ en: 'Alarm state', it: 'Stato allarme' }, 'homealarm_state');
  */
 function _resolveCapabilityTitle(title, fallbackId) {
   if (typeof title === 'string' && title.trim().length > 0) return title.trim();
@@ -846,18 +874,35 @@ function _resolveCapabilityTitle(title, fallbackId) {
 }
 
 /**
+ * Extracts only the first name from a Homey user object for concise, privacy-friendly
+ * in-car display. Never returns emails, IDs, or surnames.
+ *
+ * @private
+ * @param {object} user - Raw user object from Homey's User Manager.
+ * @returns {string} Trimmed first name, or empty string if unavailable.
+ * @example
+ * const name = _extractFirstName({ name: 'Simone Di Maio' }); // 'Simone'
+ */
+function _extractFirstName(user) {
+  if (!user || typeof user.name !== 'string') return '';
+  const trimmed = user.name.trim();
+  if (!trimmed) return '';
+  return trimmed.split(/\s+/)[0] || '';
+}
+
+/**
  * Handles `GET /overview`.
  *
  * Enforces session token authorization and returns the user's Home Overview configuration
  * for the AAOS client. When `showPresence` is enabled, also reads the enabled household
- * users locally via the owner API token and includes only the aggregate integer
- * `presentUsersCount` (no names, emails, or other PII).
+ * users locally via the owner API token and includes the aggregate `presentUsersCount`
+ * and alphabetically sorted first names in `presentUsersNames` (no surnames, emails, or IDs).
  *
  * @public
  * @async
  * @param {object} args - Request arguments provided by Homey Web API.
  * @param {import('homey').Homey} args.homey - The Homey application instance.
- * @returns {Promise<object>} Normalized Home Overview configuration with optional `presentUsersCount`.
+ * @returns {Promise<object>} Normalized Home Overview configuration with optional `presentUsersCount` and `presentUsersNames`.
  * @throws {Error} If the request is unauthenticated or unauthorized (HTTP 401).
  * @example
  * // GET /api/app/com.dimapp.aaos/overview?token=<sessionToken>
@@ -868,6 +913,7 @@ async function getOverviewConfig(args) {
   const config = _normalizeOverviewConfig(homey.settings.get('home_overview_config'));
 
   let presentUsersCount = null;
+  let presentUsersNames = null;
   if (config.showPresence) {
     try {
       const localUrl = await homey.api.getLocalUrl();
@@ -877,9 +923,14 @@ async function getOverviewConfig(args) {
       });
       if (res.ok) {
         const usersMap = await res.json();
-        presentUsersCount = Object.values(usersMap || {}).filter(
+        const presentUsers = Object.values(usersMap || {}).filter(
           (u) => u && typeof u === 'object' && u.enabled !== false && u.present === true
-        ).length;
+        );
+        presentUsersCount = presentUsers.length;
+        presentUsersNames = presentUsers
+          .map((u) => _extractFirstName(u))
+          .filter(Boolean)
+          .sort((a, b) => a.localeCompare(b));
       } else {
         homey.app.error(`[api:getOverviewConfig] Failed to fetch users presence. HTTP ${res.status}`);
       }
@@ -892,6 +943,7 @@ async function getOverviewConfig(args) {
   return {
     ...config,
     presentUsersCount,
+    presentUsersNames,
   };
 }
 
@@ -1008,8 +1060,8 @@ async function getLogStatus({ homey }) {
 
     for (let i = 0; i <= MAX_LOG_BACKUPS; i++) {
       const filePath = logManager.getLogFilePath(i);
-      if (fs.existsSync(filePath)) {
-        const stats = fs.statSync(filePath);
+      const stats = await fs.promises.stat(filePath).catch(() => null);
+      if (stats) {
         files.push({
           index: i,
           name: _getLogFileName(i),
@@ -1072,7 +1124,8 @@ async function getLogDownloadFile({ homey, params }) {
     const filePath = logManager.getLogFilePath(index);
     const fileName = _getLogFileName(index);
 
-    if (!fs.existsSync(filePath)) {
+    const fileExists = await fs.promises.access(filePath).then(() => true).catch(() => false);
+    if (!fileExists) {
       throw Object.assign(new Error(`Log file not found: ${fileName}`), { statusCode: 404 });
     }
 
@@ -1128,9 +1181,7 @@ async function deleteLogFile({ homey, params }) {
     const fileName = _getLogFileName(index);
 
     if (index === 0) logManager.clearWriteQueue();
-    if (fs.existsSync(filePath)) {
-      await fs.promises.unlink(filePath).catch(() => {});
-    }
+    await fs.promises.unlink(filePath).catch(() => {});
 
     homey.app.log(`[api:deleteLogFile] Deleted log file: ${fileName}`);
     return { success: true, deletedFile: fileName };

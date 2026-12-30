@@ -163,22 +163,6 @@
       color: var(--brand-color);
     }
 
-    /* Notice Box */
-    .notice-box {
-      margin-top: 10px;
-      margin-bottom: 20px;
-      padding: 14px 16px;
-      border-radius: 8px;
-      font-size: 13px;
-      line-height: 1.5;
-    }
-
-    .notice-box.info {
-      background-color: var(--brand-color-light);
-      border: 1px solid rgba(61, 220, 132, 0.3);
-      color: var(--text-primary);
-    }
-
     /* Device Selector Styles */
     .search-container {
       margin-bottom: 15px;
@@ -204,33 +188,6 @@
       margin-bottom: 10px;
       padding-bottom: 5px;
       border-bottom: 1px solid var(--border-light);
-    }
-
-    .device-item {
-      display: flex;
-      align-items: center;
-      padding: 12px;
-      border-bottom: 1px solid var(--border-light);
-      cursor: pointer;
-    }
-
-    .device-item:last-child {
-      border-bottom: none;
-    }
-
-    .device-info {
-      flex: 1;
-      margin-left: 12px;
-    }
-
-    .device-name {
-      font-size: 15px;
-      font-weight: 500;
-    }
-
-    .device-class {
-      font-size: 12px;
-      color: var(--text-secondary);
     }
 
     /* Informational and Warning Notice Boxes */
@@ -1314,6 +1271,10 @@
      *
      * @public
      * @param {object} Homey - Homey Settings API instance.
+     * @returns {void}
+     * @example
+     * // Invoked automatically by Homey when the settings modal opens.
+     * onHomeyReady(Homey);
      */
     function onHomeyReady(Homey) {
       Homey.ready();
@@ -1394,10 +1355,13 @@
       const toast = document.getElementById('toast');
 
       /**
-       * Switches active SPA view.
+       * Switches active SPA view and scrolls back to the top.
        *
        * @private
        * @param {HTMLElement} targetView - Target view container element.
+       * @returns {void}
+       * @example
+       * _showView(viewSelector);
        */
       function _showView(targetView) {
         views.forEach(v => {
@@ -1410,11 +1374,14 @@
       }
 
       /**
-       * Shows a toast message with specified styling type.
+       * Shows a toast notification with the specified styling type.
        *
        * @private
        * @param {string} message - Text to show in toast.
-       * @param {string} [type='success'] - Toast type ('success', 'warning', 'error').
+       * @param {'success'|'warning'|'error'} [type='success'] - Toast style variant.
+       * @returns {void}
+       * @example
+       * _showToast(Homey.__('settings.common.saved'), 'success');
        */
       function _showToast(message, type = 'success') {
         toast.textContent = message;
@@ -1427,10 +1394,13 @@
       }
 
       /**
-       * Loads base devices and zones from Homey API.
+       * Loads base devices and zones from Homey API (cached in memory once loaded).
        *
        * @private
        * @param {Function} callback - Callback invoked upon successful load.
+       * @returns {void}
+       * @example
+       * _fetchBaseData(() => _renderHomeDeviceList(''));
        */
       function _fetchBaseData(callback) {
         if (allDevices.length > 0 && Object.keys(allZones).length > 0) {
@@ -1439,7 +1409,7 @@
 
         Homey.api('GET', '/zones', null, (err, zones) => {
           if (err) {
-            console.error('[Settings] Failed to load zones', err);
+            console.error('[Settings:_fetchBaseData] Failed to load zones:', err);
             _showToast(Homey.__('settings.common.error_generic'), 'error');
             return;
           }
@@ -1447,7 +1417,7 @@
 
           Homey.api('GET', '/devices', null, (err, devices) => {
             if (err) {
-              console.error('[Settings] Failed to load devices', err);
+              console.error('[Settings:_fetchBaseData] Failed to load devices:', err);
               _showToast(Homey.__('settings.common.error_generic'), 'error');
               return;
             }
@@ -1464,6 +1434,8 @@
        * @private
        * @param {string} value - Raw text value.
        * @returns {string} HTML-escaped string.
+       * @example
+       * const safe = _escapeHtml(device.name);
        */
       function _escapeHtml(value) {
         return String(value ?? '')
@@ -1481,6 +1453,9 @@
        *
        * @private
        * @param {'devices'|'flows'} tab - Target tab identifier.
+       * @returns {void}
+       * @example
+       * _switchHomeConfigTab('flows');
        */
       function _switchHomeConfigTab(tab) {
         activeHomeConfigTab = tab === 'flows' ? 'flows' : 'devices';
@@ -1520,6 +1495,9 @@
        * Loads configuration data for the Home Tab (devices and flows).
        *
        * @private
+       * @returns {void}
+       * @example
+       * _loadHomeConfigData();
        */
       function _loadHomeConfigData() {
         deviceList.innerHTML = '<p style="text-align:center; padding:20px; color:#999">' + _escapeHtml(Homey.__('settings.home_config.loading')) + '</p>';
@@ -1551,6 +1529,9 @@
        * Fetches triggerable flows from `/flows` proxy endpoint and synchronizes `selectedHomeFlowIds`.
        *
        * @private
+       * @returns {void}
+       * @example
+       * _loadHomeFlows();
        */
       function _loadHomeFlows() {
         flowList.innerHTML = '<p style="text-align:center; padding:20px; color:#999">' + _escapeHtml(Homey.__('settings.home_config.loading_flows')) + '</p>';
@@ -1619,16 +1600,25 @@
         const flattenedOrder = {};
         let currentIndex = 0;
 
-        function dfs(parentId) {
+        /**
+         * Recursively traverses zone children depth-first to assign sequential display order.
+         *
+         * @private
+         * @param {string|null} parentId - Parent zone ID, or `null` for root zones.
+         * @returns {void}
+         * @example
+         * _dfs(null);
+         */
+        function _dfs(parentId) {
           const children = childrenMap[parentId];
           if (!children || children.length === 0) return;
           for (const child of children) {
             flattenedOrder[child.id] = currentIndex++;
-            dfs(child.id);
+            _dfs(child.id);
           }
         }
 
-        dfs(null);
+        _dfs(null);
 
         Object.keys(zones).forEach(zId => {
           if (flattenedOrder[zId] === undefined) {
@@ -1644,6 +1634,9 @@
        *
        * @private
        * @param {string} [filter=''] - Search term.
+       * @returns {void}
+       * @example
+       * _renderHomeDeviceList('kitchen');
        */
       function _renderHomeDeviceList(filter = '') {
         deviceList.innerHTML = '';
@@ -1730,6 +1723,9 @@
        *
        * @private
        * @param {string} [filter=''] - Search term matching flow name or folder name.
+       * @returns {void}
+       * @example
+       * _renderHomeFlowList('goodnight');
        */
       function _renderHomeFlowList(filter = '') {
         flowList.innerHTML = '';
@@ -1820,6 +1816,9 @@
        * @private
        * @param {string} id - Device ID.
        * @param {boolean} isSelected - New checked state.
+       * @returns {void}
+       * @example
+       * _handleHomeDeviceSelection('dev-123', true);
        */
       function _handleHomeDeviceSelection(id, isSelected) {
         if (isSelected) {
@@ -1838,6 +1837,9 @@
        * @private
        * @param {string} id - Flow ID.
        * @param {boolean} isSelected - New checked state.
+       * @returns {void}
+       * @example
+       * _handleHomeFlowSelection('flow-123', true);
        */
       function _handleHomeFlowSelection(id, isSelected) {
         if (isSelected) {
@@ -1855,6 +1857,9 @@
        * when total selected items exceed `HOME_ITEMS_WARNING_THRESHOLD`.
        *
        * @private
+       * @returns {void}
+       * @example
+       * _updateHomeCounter();
        */
       function _updateHomeCounter() {
         const deviceCount = selectedHomeDeviceIds.length;
@@ -1883,10 +1888,21 @@
        * Loads overview settings and selectable devices from `/settings/overview` and zones.
        *
        * @private
+       * @returns {void}
+       * @example
+       * _loadOverviewData();
        */
       function _loadOverviewData() {
         overviewCustomSlots.innerHTML = '<p style="text-align:center; padding:15px; color:#999">' + _escapeHtml(Homey.__('settings.overview.loading')) + '</p>';
 
+        /**
+         * Requests overview configuration and selectable devices from the companion API.
+         *
+         * @private
+         * @returns {void}
+         * @example
+         * _fetchOverview();
+         */
         const _fetchOverview = () => {
           Homey.api('GET', '/settings/overview', null, (err, res) => {
             if (err) {
@@ -1930,6 +1946,9 @@
        * Renders the 2 customizable device selector cards (Device + Capability + Short Label).
        *
        * @private
+       * @returns {void}
+       * @example
+       * _renderOverviewCustomSlots();
        */
       function _renderOverviewCustomSlots() {
         overviewCustomSlots.innerHTML = '';
@@ -1959,6 +1978,15 @@
         const shortLabelText = Homey.__('settings.overview.slot_short_label');
         const shortLabelPlaceholder = Homey.__('settings.overview.slot_short_placeholder');
 
+        /**
+         * Builds escaped HTML `<option>` elements grouped by zone for custom device selection.
+         *
+         * @private
+         * @param {string} selectedDeviceId - Currently selected device ID.
+         * @returns {string} Escaped HTML markup for `<select>` options.
+         * @example
+         * const html = _buildDeviceOptionsHtml('dev-123');
+         */
         const _buildDeviceOptionsHtml = (selectedDeviceId) => {
           let html = `<option value="">${_escapeHtml(noneLabel)}</option>`;
           sortedZones.forEach((group) => {
@@ -1972,6 +2000,16 @@
           return html;
         };
 
+        /**
+         * Builds escaped HTML `<option>` elements for a device's readable capabilities.
+         *
+         * @private
+         * @param {object|null} deviceObj - Selected device descriptor object.
+         * @param {string} selectedCapId - Currently selected capability ID.
+         * @returns {string} Escaped HTML markup for `<select>` options.
+         * @example
+         * const html = _buildCapOptionsHtml(deviceObj, 'measure_power');
+         */
         const _buildCapOptionsHtml = (deviceObj, selectedCapId) => {
           if (!deviceObj || !Array.isArray(deviceObj.capabilities)) return '';
           return deviceObj.capabilities.map((cap) => {
@@ -2043,9 +2081,12 @@
        * Loads configuration data for geofence proximity barriers.
        *
        * @private
+       * @returns {void}
+       * @example
+       * _loadGeofenceData();
        */
       function _loadGeofenceData() {
-        geofenceList.innerHTML = '<p style="text-align:center; padding:20px; color:#999">' + Homey.__('settings.geofence.loading') + '</p>';
+        geofenceList.innerHTML = '<p style="text-align:center; padding:20px; color:#999">' + _escapeHtml(Homey.__('settings.geofence.loading')) + '</p>';
         _fetchBaseData(() => {
           Homey.get('geofence_device_ids', (err, val) => {
             const rawIds = Array.isArray(val) ? val : [];
@@ -2065,6 +2106,9 @@
        *
        * @private
        * @param {string} [filter=''] - Search filter.
+       * @returns {void}
+       * @example
+       * _renderGeofenceList('gate');
        */
       function _renderGeofenceList(filter = '') {
         geofenceList.innerHTML = '';
@@ -2103,14 +2147,14 @@
         });
 
         if (sortedGroups.length === 0) {
-          geofenceList.innerHTML = '<p style="text-align:center; padding:20px; color:#999">' + Homey.__('settings.geofence.no_barriers') + '</p>';
+          geofenceList.innerHTML = '<p style="text-align:center; padding:20px; color:#999">' + _escapeHtml(Homey.__('settings.geofence.no_barriers')) + '</p>';
           return;
         }
 
         sortedGroups.forEach(group => {
           const zoneDiv = document.createElement('div');
           zoneDiv.className = 'zone-group';
-          zoneDiv.innerHTML = '<div class="zone-title">' + group.name + '</div>';
+          zoneDiv.innerHTML = '<div class="zone-title">' + _escapeHtml(group.name) + '</div>';
 
           // Sort devices inside zone alphabetically by name
           group.devices.sort((a, b) => a.name.localeCompare(b.name));
@@ -2123,11 +2167,11 @@
 
             card.innerHTML = `
               <div class="barrier-info">
-                <span class="barrier-name">${device.name}</span>
-                <span class="barrier-desc">${group.name} • ${device.class}</span>
+                <span class="barrier-name">${_escapeHtml(device.name)}</span>
+                <span class="barrier-desc">${_escapeHtml(group.name)} &bull; ${_escapeHtml(device.class)}</span>
               </div>
               <label class="toggle-switch">
-                <input type="checkbox" id="geo_chk_${device.id}" ${isChecked ? 'checked' : ''}>
+                <input type="checkbox" id="geo_chk_${_escapeHtml(device.id)}" ${isChecked ? 'checked' : ''}>
                 <span class="toggle-slider"></span>
               </label>
             `;
@@ -2161,6 +2205,9 @@
        * @param {string} id - Device ID.
        * @param {boolean} shouldBeChecked - Requested checked state.
        * @param {HTMLInputElement} inputElement - Checkbox DOM element.
+       * @returns {void}
+       * @example
+       * _handleGeofenceToggle('gate-1', true, checkboxEl);
        */
       function _handleGeofenceToggle(id, shouldBeChecked, inputElement) {
         if (shouldBeChecked) {
@@ -2186,6 +2233,9 @@
        * Updates the geofence selection counter.
        *
        * @private
+       * @returns {void}
+       * @example
+       * _updateGeofenceCounter();
        */
       function _updateGeofenceCounter() {
         geofenceCounterLabel.innerText = selectedGeofenceBarrierIds.length + ' / ' + MAX_GEOFENCE_BARRIERS;
@@ -2200,6 +2250,7 @@
 
       /**
        * Loads configuration data for thermometers and climate settings.
+       * Fetches zones only if not cached, avoiding a redundant `/devices` call.
        *
        * @private
        * @returns {void}
@@ -2207,11 +2258,20 @@
        * _loadClimateData();
        */
       function _loadClimateData() {
-        climateList.innerHTML = '<p style="text-align:center; padding:20px; color:#999">' + Homey.__('settings.climate.loading') + '</p>';
-        _fetchBaseData(() => {
+        climateList.innerHTML = '<p style="text-align:center; padding:20px; color:#999">' + _escapeHtml(Homey.__('settings.climate.loading')) + '</p>';
+
+        /**
+         * Fetches thermometer configuration and available temperature sensors.
+         *
+         * @private
+         * @returns {void}
+         * @example
+         * _fetchThermometers();
+         */
+        const _fetchThermometers = () => {
           Homey.api('GET', '/settings/thermometers', null, (err, res) => {
             if (err) {
-              console.error('[Settings] Failed to load thermometers', err);
+              console.error('[Settings:_loadClimateData] Failed to load thermometers:', err);
               _showToast(Homey.__('settings.common.error_generic'), 'error');
               return;
             }
@@ -2234,7 +2294,16 @@
             }
             _renderClimateList(climateSearchInput.value);
           });
-        });
+        };
+
+        if (Object.keys(allZones).length === 0) {
+          Homey.api('GET', '/zones', null, (zErr, zones) => {
+            if (!zErr && zones) allZones = zones;
+            _fetchThermometers();
+          });
+        } else {
+          _fetchThermometers();
+        }
       }
 
       /**
@@ -2277,14 +2346,17 @@
         });
 
         if (sortedGroups.length === 0) {
-          climateList.innerHTML = '<p style="text-align:center; padding:20px; color:#999">' + Homey.__('settings.climate.no_thermometers') + '</p>';
+          climateList.innerHTML = '<p style="text-align:center; padding:20px; color:#999">' + _escapeHtml(Homey.__('settings.climate.no_thermometers')) + '</p>';
           return;
         }
+
+        const labelIndoor = _escapeHtml(Homey.__('settings.climate.mode_indoor'));
+        const labelOutdoor = _escapeHtml(Homey.__('settings.climate.mode_outdoor'));
 
         sortedGroups.forEach(group => {
           const zoneDiv = document.createElement('div');
           zoneDiv.className = 'zone-group';
-          zoneDiv.innerHTML = '<div class="zone-title">' + group.name + '</div>';
+          zoneDiv.innerHTML = '<div class="zone-title">' + _escapeHtml(group.name) + '</div>';
 
           // Sort devices inside zone alphabetically by name
           group.devices.sort((a, b) => a.name.localeCompare(b.name));
@@ -2298,12 +2370,12 @@
 
             item.innerHTML = `
               <div class="barrier-info" style="flex: 1; min-width: 0;">
-                <span class="barrier-name">${device.name}</span>
-                <span class="barrier-desc">${group.name}</span>
+                <span class="barrier-name">${_escapeHtml(device.name)}</span>
+                <span class="barrier-desc">${_escapeHtml(group.name)}</span>
               </div>
-              <div class="climate-selector" data-device-id="${device.id}">
-                <div class="climate-opt indoor ${currentMode === 'indoor' ? 'active' : ''}" data-mode="indoor">${Homey.__('settings.climate.mode_indoor')}</div>
-                <div class="climate-opt outdoor ${currentMode === 'outdoor' ? 'active' : ''}" data-mode="outdoor">${Homey.__('settings.climate.mode_outdoor')}</div>
+              <div class="climate-selector" data-device-id="${_escapeHtml(device.id)}">
+                <div class="climate-opt indoor ${currentMode === 'indoor' ? 'active' : ''}" data-mode="indoor">${labelIndoor}</div>
+                <div class="climate-opt outdoor ${currentMode === 'outdoor' ? 'active' : ''}" data-mode="outdoor">${labelOutdoor}</div>
               </div>
             `;
 
@@ -2486,6 +2558,9 @@
        * Loads the debug logging setting state and fetches available log files.
        *
        * @private
+       * @returns {void}
+       * @example
+       * _loadDebugData();
        */
       function _loadDebugData() {
         Homey.get('debug_logging_enabled', (err, val) => {
@@ -2499,12 +2574,15 @@
        *
        * @private
        * @param {boolean} isEnabled - Whether debug logging is enabled.
+       * @returns {void}
+       * @example
+       * _saveDebugSetting(true);
        */
       function _saveDebugSetting(isEnabled) {
         if (debugChk) debugChk.checked = isEnabled;
         Homey.set('debug_logging_enabled', isEnabled, (err) => {
           if (err) {
-            console.error('[Settings] Error saving debug_logging_enabled:', err);
+            console.error('[Settings:_saveDebugSetting] Error saving debug_logging_enabled:', err);
             _showToast(Homey.__('settings.common.error_generic'), 'error');
             return;
           }
@@ -2516,14 +2594,17 @@
        * Fetches diagnostic log files status via API.
        *
        * @private
+       * @returns {void}
+       * @example
+       * _fetchLogFiles();
        */
       function _fetchLogFiles() {
         if (!logsFileList) return;
-        logsFileList.innerHTML = '<p style="text-align:center; padding:15px; color:#999">' + Homey.__('settings.debug.loading_files') + '</p>';
+        logsFileList.innerHTML = '<p style="text-align:center; padding:15px; color:#999">' + _escapeHtml(Homey.__('settings.debug.loading_files')) + '</p>';
         Homey.api('GET', '/log/status', null, (err, status) => {
           if (err) {
-            console.error('[Settings] Failed to fetch log status:', err);
-            logsFileList.innerHTML = '<p style="text-align:center; padding:15px; color:#e74c3c">' + Homey.__('settings.common.error_generic') + '</p>';
+            console.error('[Settings:_fetchLogFiles] Failed to fetch log status:', err);
+            logsFileList.innerHTML = '<p style="text-align:center; padding:15px; color:#e74c3c">' + _escapeHtml(Homey.__('settings.common.error_generic')) + '</p>';
             return;
           }
           _renderFileList(status?.files || []);
@@ -2535,31 +2616,38 @@
        *
        * @private
        * @param {Array<object>} files - Log files list.
+       * @returns {void}
+       * @example
+       * _renderFileList(status.files);
        */
       function _renderFileList(files) {
         if (!logsFileList) return;
         logsFileList.innerHTML = '';
         if (!files || files.length === 0) {
-          logsFileList.innerHTML = '<div class="log-file-card" style="justify-content: center;"><span style="font-size: 13px; color: var(--text-secondary);">' + Homey.__('settings.debug.no_files') + '</span></div>';
+          logsFileList.innerHTML = '<div class="log-file-card" style="justify-content: center;"><span style="font-size: 13px; color: var(--text-secondary);">' + _escapeHtml(Homey.__('settings.debug.no_files')) + '</span></div>';
           return;
         }
+
+        const labelDownload = _escapeHtml(Homey.__('settings.debug.btn_download'));
+        const labelDelete = _escapeHtml(Homey.__('settings.debug.btn_delete'));
 
         files.forEach(file => {
           const card = document.createElement('div');
           card.className = 'log-file-card';
           const formattedDate = new Date(file.modified).toLocaleString();
+          const safeIndex = _escapeHtml(file.index);
 
           card.innerHTML = `
             <div class="log-file-info">
-              <div class="log-file-title">${file.name}</div>
-              <div class="log-file-meta"><span>${file.sizeFormatted}</span> &bull; <span>${formattedDate}</span></div>
+              <div class="log-file-title">${_escapeHtml(file.name)}</div>
+              <div class="log-file-meta"><span>${_escapeHtml(file.sizeFormatted)}</span> &bull; <span>${_escapeHtml(formattedDate)}</span></div>
             </div>
             <div class="log-file-actions">
-              <button type="button" class="homey-button-secondary btn-download-file" data-index="${file.index}" style="font-size: 12px; padding: 4px 10px; margin: 0;">
-                ${Homey.__('settings.debug.btn_download')}
+              <button type="button" class="homey-button-secondary btn-download-file" data-index="${safeIndex}" style="font-size: 12px; padding: 4px 10px; margin: 0;">
+                ${labelDownload}
               </button>
-              <button type="button" class="homey-button-secondary btn-delete-file" data-index="${file.index}" style="font-size: 12px; padding: 4px 10px; margin: 0; color: #dc3545;">
-                ${Homey.__('settings.debug.btn_delete')}
+              <button type="button" class="homey-button-secondary btn-delete-file" data-index="${safeIndex}" style="font-size: 12px; padding: 4px 10px; margin: 0; color: #dc3545;">
+                ${labelDelete}
               </button>
             </div>
           `;
@@ -2573,11 +2661,14 @@
       }
 
       /**
-       * Requests direct URL for log file and opens in browser via Homey.openURL.
+       * Requests direct URL for log file and opens in browser via `Homey.openURL`.
        *
        * @private
        * @param {number} index - Log file index.
        * @param {HTMLButtonElement} buttonEl - The clicked button.
+       * @returns {void}
+       * @example
+       * _downloadLogFile(0, downloadBtn);
        */
       function _downloadLogFile(index, buttonEl) {
         if (buttonEl) buttonEl.disabled = true;
@@ -2594,6 +2685,9 @@
        * @private
        * @param {number} index - Log file index.
        * @param {string} fileName - File name.
+       * @returns {void}
+       * @example
+       * _deleteSingleLogFile(0, 'app_debug.log');
        */
       function _deleteSingleLogFile(index, fileName) {
         const confirmMsg = Homey.__('settings.debug.confirm_delete_file').replace('{0}', fileName);

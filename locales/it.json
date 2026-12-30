@@ -1,14 +1,4 @@
 {
-  "app_name": "Homey AAOS Companion",
-  "app_description": "App companion per HomeyAutomotive — fa da relay per il flusso OAuth2.",
-  "auth_session_started": "Sessione di autenticazione avviata.",
-  "auth_session_not_found": "Sessione di autenticazione non trovata o scaduta.",
-  "auth_session_expired": "La sessione di autenticazione è scaduta. Riprova.",
-  "auth_complete": "Autenticazione completata.",
-  "auth_pending": "Autenticazione in corso — in attesa che l'utente autorizzi.",
-  "error_missing_session_id": "Parametro obbligatorio mancante: sessionId.",
-  "error_internal": "Si è verificato un errore interno. Riprova.",
-  "error_token_exchange": "Impossibile scambiare il codice di autorizzazione con un access token.",
   "settings": {
     "menu": {
       "title": "Impostazioni Android Automotive",
@@ -132,7 +122,6 @@
     "common": {
       "save": "Salva",
       "back": "Indietro",
-      "back_to_menu": "← Torna alle Impostazioni",
       "saved": "Impostazioni salvate con successo!",
       "error_generic": "Si è verificato un errore durante il salvataggio."
     }
